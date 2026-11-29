@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { DollarSign, MapPin, PhoneCall, PhoneMissed, Star } from "lucide-react";
 import spiderweb from "@/assets/spiderweb.svg";
@@ -8,6 +8,8 @@ import spiderwebLight from "@/assets/spiderweb-light.svg";
 // glass material and highlight of the live render at none of the cost: 12KB,
 // painted once. 404x420.
 import emblemHero from "@/assets/emblem-hero-3d.webp";
+// The 3D intro is its own chunk, fetched only after the page is idle.
+const EmblemMorph3D = lazy(() => import("@/components/shared/EmblemMorph3D"));
 import { usePauseOffscreen } from "@/hooks/usePauseOffscreen";
 
 /* ── Geometry ─────────────────────────────────────────────────────────────────
@@ -154,42 +156,53 @@ function useIsSmall() {
  * hub box, which is how large the live render appeared (its scene was
  * oversized into the box to crop its halo); the flat artwork at 1x read as
  * small and sticker-like by comparison. */
-function GlassEmblem({ theme }: { theme: string }) {
+/** idle: no intro. loading: 3D chunk/first frame pending, static E still shown.
+ * playing: 3D scene owns the E. handoff: static E fades back in under it. */
+type AssemblyPhase = "idle" | "loading" | "playing" | "handoff";
+
+function GlassEmblem({ theme, phase = "idle" }: { theme: string; phase?: AssemblyPhase }) {
   return (
     <div
       className="pointer-events-none absolute aspect-[397/406] w-[5.6%] -translate-x-1/2 -translate-y-1/2 select-none"
       style={{ left: "calc(53.8% - 5px)", top: "45.7%" }}
     >
-      {/* Soft crimson backlight bleeding into the web behind the letter. A
+      <motion.div
+        className="absolute inset-0"
+        initial={false}
+        animate={{ opacity: phase === "playing" ? 0 : 1 }}
+        transition={{ duration: phase === "playing" ? 0.3 : 0.45, ease: "easeOut" }}
+      >
+        {/* Soft crimson backlight bleeding into the web behind the letter. A
           gradient alone, no blur filter, so it costs nothing to composite. */}
-      <div
-        aria-hidden="true"
-        className="absolute -inset-[55%] rounded-full"
-        style={{
-          background:
-            "radial-gradient(circle, rgba(229,29,37,0.2) 0%, rgba(229,29,37,0.08) 42%, transparent 70%)",
-        }}
-      />
-      <img
-        src={emblemHero}
-        alt=""
-        aria-hidden="true"
-        width={404}
-        height={420}
-        draggable={false}
-        decoding="async"
-        className="absolute left-1/2 top-1/2 h-[135%] w-auto max-w-none -translate-x-1/2 -translate-y-1/2"
-        style={{
-          // A soft lift off the web and a faint crimson bloom, both static.
-          // Light mode gets a tighter crimson-tinted shadow instead: a black
-          // one turned into a grey smudge on the pale background, and the
-          // pale glass needs a little more saturation to hold its edges.
-          filter:
-            theme === "light"
-              ? "saturate(1.25) contrast(1.06) drop-shadow(0 5px 8px rgba(120,20,25,0.22))"
-              : "drop-shadow(0 8px 14px rgba(0,0,0,0.45)) drop-shadow(0 0 16px rgba(229,29,37,0.28))",
-        }}
-      />
+        <div
+          aria-hidden="true"
+          className="absolute -inset-[55%] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(229,29,37,0.2) 0%, rgba(229,29,37,0.08) 42%, transparent 70%)",
+          }}
+        />
+        <img
+          src={emblemHero}
+          alt=""
+          aria-hidden="true"
+          width={404}
+          height={420}
+          draggable={false}
+          decoding="async"
+          className="absolute left-1/2 top-1/2 h-[135%] w-auto max-w-none -translate-x-1/2 -translate-y-1/2"
+          style={{
+            // A soft lift off the web and a faint crimson bloom, both static.
+            // Light mode gets a tighter crimson-tinted shadow instead: a black
+            // one turned into a grey smudge on the pale background, and the
+            // pale glass needs a little more saturation to hold its edges.
+            filter:
+              theme === "light"
+                ? "saturate(1.25) contrast(1.06) drop-shadow(0 5px 8px rgba(120,20,25,0.22))"
+                : "drop-shadow(0 8px 14px rgba(0,0,0,0.45)) drop-shadow(0 0 16px rgba(229,29,37,0.28))",
+          }}
+        />
+      </motion.div>
     </div>
   );
 }
@@ -255,8 +268,11 @@ export function SpiderwebNetwork({
   theme,
   showBadges = true,
   webOpacity = 1,
+  assembleEmblem = false,
 }: {
   reduceMotion: boolean;
+  /** Homepage only: play the tools-into-E intro once per session. */
+  assembleEmblem?: boolean;
   theme: string;
   /** Hide the value-prop badges (e.g. "More booked jobs") for pages where that copy doesn't apply - the web and emblem stay. */
   showBadges?: boolean;
@@ -277,6 +293,25 @@ export function SpiderwebNetwork({
   const [hoveredBadge, setHoveredBadge] = useState(-1);
   const [nearBadge, setNearBadge] = useState(-1);
   const isSmall = useIsSmall();
+  const [phase, setPhase] = useState<AssemblyPhase>("idle");
+
+  useEffect(() => {
+    if (!assembleEmblem || reduceMotion) return;
+    // Desktop and large tablets only: below lg the web is a faint backdrop
+    // behind the copy, so the static emblem is the right experience there.
+    if (!window.matchMedia("(min-width: 1024px)").matches) return;
+    try {
+      if (sessionStorage.getItem("ew-emblem-intro")) return;
+      sessionStorage.setItem("ew-emblem-intro", "1");
+    } catch {
+      // Storage blocked (private mode): still play, just not remembered.
+    }
+    // Never compete with the first render: wait until the browser is idle.
+    const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 600));
+    const cic = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = ric(() => setPhase("loading"), { timeout: 1500 });
+    return () => cic(id);
+  }, [assembleEmblem, reduceMotion]);
 
   const fireSpoke = (si: number) => {
     const now = performance.now();
@@ -528,7 +563,18 @@ export function SpiderwebNetwork({
         </svg>
       </div>
 
-      <GlassEmblem theme={theme} />
+      <GlassEmblem theme={theme} phase={phase} />
+
+      {phase !== "idle" && (
+        <Suspense fallback={null}>
+          <EmblemMorph3D
+            theme={theme}
+            onStart={() => setPhase("playing")}
+            onHandoff={() => setPhase("handoff")}
+            onEnd={() => setPhase("idle")}
+          />
+        </Suspense>
+      )}
 
       {showBadges &&
         BADGES.map((badge, i) => (

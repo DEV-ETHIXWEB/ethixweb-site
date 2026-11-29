@@ -30,8 +30,11 @@ const STARFIELD_DOTS = [
 export function HeroWebVisual({
   showBadges = true,
   webOpacity = 1,
+  assembleEmblem = false,
 }: {
   showBadges?: boolean;
+  /** Homepage hero only: tools fly in and form the "E" once per session. */
+  assembleEmblem?: boolean;
   /** Fades the web artwork/strands while keeping the glass emblem at full opacity. */
   webOpacity?: number;
 }) {
@@ -49,6 +52,7 @@ export function HeroWebVisual({
           theme={theme}
           showBadges={showBadges}
           webOpacity={webOpacity}
+          assembleEmblem={assembleEmblem}
         />
         {/* starfield dots */}
         {STARFIELD_DOTS.map((dot, i) => (

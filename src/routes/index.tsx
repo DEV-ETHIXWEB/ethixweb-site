@@ -350,7 +350,7 @@ function Hero() {
               inset-0-direct-parent arrangement did - w-full/h-full restores
               that. */}
           <Reveal delay={0.18} className="h-full w-full">
-            <HeroWebVisual showBadges={showBadges} />
+            <HeroWebVisual showBadges={showBadges} assembleEmblem />
           </Reveal>
         </div>
       </Container>
