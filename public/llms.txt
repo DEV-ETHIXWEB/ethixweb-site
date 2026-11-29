@@ -41,6 +41,7 @@ Legal entity: Ethixweb USA LLC (registered in Wyoming, United States). Contact: 
 
 ## Guides
 
+- [Plumbing website design: the 11 p.m. test (All Phase Plumbing redesign)](https://www.ethixweb.com/blog/plumbing-website-design-11pm-test)
 - [Fishing guide website design: the Catching Chrome redesign](https://www.ethixweb.com/blog/fishing-guide-website-design-catching-chrome)
 - [Website security for small business: what a hack actually costs](https://www.ethixweb.com/blog/website-security-small-business)
 - [Winter emergency calls: getting an HVAC or plumbing business ready](https://www.ethixweb.com/blog/winter-emergency-plumbing-hvac)
