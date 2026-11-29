@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Homepage hero intro, desktop only, once per session.
+ * Homepage hero intro, desktop only, on every load.
  *
  * Seven large trade objects (two swimming fish, a chrome wrench, a
  * screwdriver, a cordless drill, a copper pipe elbow and an HVAC fan) fly in
@@ -42,6 +42,7 @@ uniform float uChrome;   // object materials -> liquid chrome
 uniform float uGlass;    // chrome -> emblem glass
 uniform mat3 uER;        // E orientation
 uniform float uSweep;    // light sweep across the E
+uniform float uDrop;     // radius of the liquid-chrome droplet the tools sink into
 
 mat3 rotX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
 mat3 rotZ(float a){float c=cos(a),s=sin(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
@@ -54,14 +55,33 @@ float sdCylZ(vec3 p, float h, float r){vec2 d=abs(vec2(length(p.xy),p.z))-vec2(r
 float smin(float a,float b,float k){if(k<1e-4)return min(a,b);float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 
 // ---------- the emblem ----------
-// Proportions measured from the static emblem image (emblem-hero-3d.webp):
-// 0.96:1 overall, a spine 32% wide, three full-width arms with two gaps.
+// The brand emblem as frosted glass panels: a spine of five stacked cells
+// (three level with the arms, two filling the gaps) and three arms, each a
+// thin glass slab separated by a hairline, so every panel gets its own
+// luminous outline. Rects are (centre xy, half size xy) in emblem space.
+#define EP0 vec4(-0.3275, 0.3605,0.148,0.1275)
+#define EP1 vec4(-0.3275, 0.1685,0.148,0.0545)
+#define EP2 vec4(-0.3275,-0.011, 0.148,0.115)
+#define EP3 vec4(-0.3275,-0.171, 0.148,0.035)
+#define EP4 vec4(-0.3275,-0.3505,0.148,0.1345)
+#define EP5 vec4( 0.15525, 0.3605,0.32475,0.1275)
+#define EP6 vec4( 0.14975,-0.011, 0.31925,0.115)
+#define EP7 vec4( 0.15525,-0.3505,0.32475,0.1345)
+const float EZ=0.032, ER=0.012;
+float pan(vec3 p, vec4 r){return sdBox(p-vec3(r.xy,0.),vec3(r.zw,EZ),ER);}
+float pan2(vec2 p, vec4 r){vec2 q=abs(p-r.xy)-r.zw+ER;return length(max(q,0.))+min(max(q.x,q.y),0.)-ER;}
 float sdE(vec3 p){
-  float d=sdBox(p-vec3(-0.3275,0.,0.),vec3(0.153,0.495,0.1),0.03);
-  d=min(d,sdBox(p-vec3(0.,0.3605,0.),vec3(0.48,0.1325,0.1),0.03));
-  d=min(d,sdBox(p-vec3(-0.004,-0.011,0.),vec3(0.473,0.12,0.1),0.03));
-  d=min(d,sdBox(p-vec3(0.,-0.3505,0.),vec3(0.48,0.1395,0.1),0.03));
-  return d;
+  float d=min(pan(p,EP0),pan(p,EP1));
+  d=min(d,min(pan(p,EP2),pan(p,EP3)));
+  d=min(d,min(pan(p,EP4),pan(p,EP5)));
+  return min(d,min(pan(p,EP6),pan(p,EP7)));
+}
+// 2D distance to the nearest panel outline, on the front face.
+float sdE2(vec2 p){
+  float d=min(pan2(p,EP0),pan2(p,EP1));
+  d=min(d,min(pan2(p,EP2),pan2(p,EP3)));
+  d=min(d,min(pan2(p,EP4),pan2(p,EP5)));
+  return min(d,min(pan2(p,EP6),pan2(p,EP7)));
 }
 
 // ---------- objects, about 1 unit long, local space ----------
@@ -154,8 +174,16 @@ float objD(int i, vec4 C, mat3 R, vec3 p){
   if(bs>0.45) return bs;
   return sdObj(i,(R*(p-C.xyz))/C.w)*C.w;
 }
+// A smooth mercury droplet that swells at the hub, so the tools sink into
+// liquid instead of crumpling into each other. Its surface carries a slow
+// ripple that dies away as it sets.
+float sdDrop(vec3 p){
+  if(uDrop<=0.) return 1e9;
+  float rip=sin(p.x*9.+uT*5.)*sin(p.y*8.-uT*4.)*sin(p.z*7.+uT*3.);
+  return length(p)-uDrop+rip*0.012*smoothstep(0.,0.4,uDrop)*(1.-uM);
+}
 float objs(vec3 p){
-  float d=1e9;
+  float d=sdDrop(p);
   for(int i=0;i<7;i++){ d=smin(d,objD(i,uC[i],uR[i],p),uK); }
   return d;
 }
@@ -177,16 +205,23 @@ float calcAO(vec3 p, vec3 n){
 
 // ---------- lighting ----------
 vec3 crimson(){ return uLight>0.5?vec3(0.85,0.16,0.2):vec3(0.95,0.11,0.15); }
-// Studio: dark room, a key soft box, a fill strip, a crimson rim from behind.
+// Product-shot studio: near-black room, a large key soft box, two long strip
+// lights that draw clean highlight lines down polished metal, and a crimson
+// rim from behind. High contrast is what makes chrome read as expensive.
 vec3 env(vec3 r){
-  vec3 c=mix(vec3(0.02,0.01,0.012),vec3(0.2,0.15,0.16),smoothstep(-0.3,0.8,r.y));
-  c+=vec3(0.55,0.5,0.5)*exp(-pow(r.y*7.,2.));
-  c+=vec3(1.,0.96,0.94)*1.6*smoothstep(0.88,0.97,dot(r,normalize(vec3(0.55,0.7,0.45))));
-  c+=vec3(1.)*0.8*smoothstep(0.9,0.985,dot(r,normalize(vec3(-0.7,0.25,0.65))));
-  c+=crimson()*1.4*smoothstep(0.35,0.95,dot(r,normalize(vec3(0.,0.2,-1.))));
-  c+=crimson()*0.25*smoothstep(0.,1.,-r.y);
+  vec3 c=mix(vec3(0.012,0.006,0.008),vec3(0.13,0.09,0.1),smoothstep(-0.2,0.9,r.y));
+  c+=vec3(0.5,0.46,0.47)*exp(-pow(r.y*9.,2.))*0.8;
+  c+=vec3(1.,0.97,0.95)*2.2*smoothstep(0.86,0.96,dot(r,normalize(vec3(0.55,0.7,0.45))));
+  // vertical strip, left
+  c+=vec3(1.)*1.5*exp(-pow((r.x+0.62)*14.,2.))*smoothstep(-0.1,0.5,r.z)*smoothstep(-0.7,0.2,r.y);
+  // horizontal strip, high
+  c+=vec3(1.,0.98,0.97)*1.1*exp(-pow((r.y-0.42)*16.,2.))*smoothstep(-0.2,0.6,r.z);
+  c+=crimson()*0.9*smoothstep(0.55,0.97,dot(r,normalize(vec3(0.,0.2,-1.))));
+  c+=crimson()*0.18*smoothstep(0.,1.,-r.y);
   return c;
 }
+// Filmic tone curve (ACES fit): rolls off hot highlights instead of clipping.
+vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.);}
 vec3 metal(vec3 base, vec3 n, vec3 v, vec3 rd, float rough){
   vec3 r=normalize(mix(reflect(rd,n),n,rough));
   float f=pow(1.-clamp(dot(n,v),0.,1.),5.);
@@ -202,50 +237,66 @@ vec3 plastic(vec3 alb, vec3 n, vec3 v, vec3 rd, float ao){
 
 vec3 objColor(int i, vec4 C, mat3 R, vec3 p, vec3 n, vec3 v, vec3 rd, float ao){
   vec3 q=(R*(p-C.xyz))/C.w;
+  // One restrained palette: polished chrome, black gunmetal, brand crimson
+  // and a single warm copper. No toy colours.
   if(i==0||i==6){
     vec3 fq=fishBend(q,i==0?0.:2.1);
-    vec3 back=i==0?vec3(0.14,0.27,0.38):vec3(0.34,0.22,0.1);
-    vec3 alb=mix(vec3(0.86,0.88,0.9),back,smoothstep(-0.05,0.12,fq.y));
-    alb*=0.9+0.1*(0.5+0.5*sin(fq.x*70.)*sin(fq.y*70.));
+    // chrome belly, deep crimson back, fine scale texture
+    vec3 back=i==0?vec3(0.42,0.04,0.07):vec3(0.16,0.13,0.14);
+    vec3 alb=mix(vec3(0.92,0.92,0.94),back,smoothstep(-0.02,0.14,fq.y));
+    alb*=0.93+0.07*(0.5+0.5*sin(fq.x*90.)*sin(fq.y*90.));
     float f=pow(1.-clamp(dot(n,v),0.,1.),2.);
-    vec3 irid=0.5+0.5*cos(6.28*(f*0.8+vec3(0.,0.33,0.67)));
-    vec3 col=mix(plastic(alb,n,v,rd,ao),metal(alb*0.9+0.1,n,v,rd,0.25),0.45)+irid*f*0.25;
+    vec3 col=metal(alb,n,v,rd,0.12)*ao+crimson()*f*0.18;
     float eye=smoothstep(0.035,0.025,length(fq.xy-vec2(0.38,0.05)));
-    float lat=smoothstep(0.012,0.,abs(fq.y-0.02+fq.x*0.03))*step(fq.x,0.3);
-    return mix(col,vec3(0.02),eye)+crimson()*lat*0.25;
+    float lat=smoothstep(0.01,0.,abs(fq.y-0.02+fq.x*0.03))*step(fq.x,0.3);
+    return mix(col,vec3(0.01),eye)+vec3(1.,0.9,0.9)*lat*0.18;
   }
-  if(i==1) return metal(vec3(0.95,0.93,0.9),n,v,rd,0.05)*ao;
+  if(i==1) return metal(vec3(0.96,0.95,0.94),n,v,rd,0.02)*ao;
   if(i==2){
     if(q.x<-0.07){
-      vec3 h=mix(vec3(0.78,0.06,0.08),vec3(0.98,0.78,0.1),step(q.x,-0.44));
-      return plastic(h,n,v,rd,ao);
+      // black handle with a crimson band
+      float band=step(-0.36,q.x)*step(q.x,-0.24);
+      return plastic(mix(vec3(0.03,0.03,0.035),crimson()*0.85,band),n,v,rd,ao);
     }
-    return metal(vec3(0.9),n,v,rd,0.04)*ao;
+    return metal(vec3(0.92),n,v,rd,0.02)*ao;
   }
   if(i==3){
-    if(q.x>0.29) return metal(vec3(0.85),n,v,rd,0.08)*ao;
-    if(q.y<-0.27||(q.y<0.06&&q.x<0.02)) return plastic(vec3(0.05,0.05,0.06),n,v,rd,ao);
-    return plastic(vec3(0.82,0.07,0.1),n,v,rd,ao);
+    if(q.x>0.29) return metal(vec3(0.9),n,v,rd,0.03)*ao;
+    if(q.y<-0.27||(q.y<0.06&&q.x<0.02)) return metal(vec3(0.16,0.16,0.18),n,v,rd,0.35)*ao;
+    return plastic(vec3(0.03,0.03,0.035),n,v,rd,ao)+crimson()*0.12*smoothstep(0.08,0.0,abs(q.y-0.17));
   }
-  if(i==4) return metal(vec3(0.96,0.6,0.42),n,v,rd,0.12)*ao;
+  if(i==4) return metal(vec3(0.98,0.62,0.44),n,v,rd,0.06)*ao;
   float hub=step(length(q.xy),0.09)*step(abs(q.z),0.06);
-  return mix(metal(vec3(0.82,0.84,0.88),n,v,rd,0.3),plastic(vec3(0.07),n,v,rd,ao),hub)*ao;
+  return mix(metal(vec3(0.3,0.3,0.33),n,v,rd,0.18),metal(crimson(),n,v,rd,0.1),hub)*ao;
 }
 
-vec3 glassE(vec3 p, vec3 n, vec3 v, vec3 rd){
+// Frosted glass (glassmorphism): each panel is a faint, see-through white
+// fill with fine line texture, a soft glow just inside its edges and a crisp
+// luminous outline. The thin slab walls catch the light as bright edges.
+// Returns premultiplied colour + alpha, so whatever is behind (the red web)
+// shows through the glass.
+vec4 glassE(vec3 p, vec3 n, vec3 v, vec3 rd){
   vec3 ep=uER*p;
-  // Colours sampled from the static emblem so the hand-off is seamless.
-  vec3 top=vec3(0.86,0.62,0.62), bot=vec3(0.74,0.43,0.43), spine=vec3(0.84,0.68,0.68);
-  vec3 base=mix(bot,top,clamp(ep.y+0.5,0.,1.));
-  base=mix(base,mix(spine*0.94,spine,clamp(ep.y+0.5,0.,1.)),step(ep.x,-0.175));
-  float cosT=clamp(dot(n,v),0.,1.);
-  float f=0.04+0.96*pow(1.-cosT,5.);
+  vec3 en=uER*n;
+  float face=smoothstep(0.85,0.98,abs(en.z));
+  float s=sdE2(ep.xy);
+  float line=exp(-pow(s/0.005,2.))+exp(-abs(s)/0.014)*0.28;
+  float inner=exp(min(s,0.)/0.04)*step(s,0.002);
+  // gap cells of the spine sit a touch dimmer, as in the brand mark
+  float gapc=step(ep.x,-0.17)*(step(abs(ep.y-0.1685),0.06)+step(abs(ep.y+0.171),0.04));
+  float grad=clamp(0.55+0.45*ep.y-0.25*ep.x,0.,1.);
+  float scan=0.5+0.5*sin(ep.y*540.);
+  float spine=step(ep.x,-0.17);
+  float fill=0.09+0.11*grad+0.035*scan+0.13*spine-0.06*gapc;
+  float fr=pow(1.-clamp(dot(n,v),0.,1.),3.);
   vec3 l=normalize(vec3(0.55,0.75,0.5));
-  float sp=pow(clamp(dot(n,normalize(l+v)),0.,1.),90.);
-  vec3 body=base*(0.97+0.13*clamp(dot(n,l),0.,1.));
-  vec3 col=mix(body,env(reflect(rd,n))*0.6+base*0.5,f*0.7)+vec3(sp)*0.45;
-  col+=vec3(1.,0.94,0.95)*exp(-pow((ep.x+ep.y*0.45-uSweep)*5.,2.))*0.55*cosT;
-  return col;
+  float sp=pow(clamp(dot(n,normalize(l+v)),0.,1.),120.);
+  float sweep=exp(-pow((ep.x+ep.y*0.45-uSweep)*5.,2.))*0.3*face;
+  float a=face*(fill+inner*0.18+line*0.95)+(1.-face)*0.55+fr*0.15+sp*0.5+sweep;
+  // Light theme: the pale page needs deeper crimson glass to hold its shape.
+  a=clamp(a*(uLight>0.5?1.45:1.),0.,1.);
+  vec3 tint=uLight>0.5?vec3(0.62,0.05,0.1):vec3(1.,0.97,0.97);
+  return vec4(tint*a,a);
 }
 
 float hash(float n){return fract(sin(n)*43758.5453);}
@@ -259,12 +310,15 @@ void main(){
   vec3 rd=normalize(fw+(uv.x*rt+uv.y*up)*0.72);
 
   float t=0.; float hit=0.; float glow=0.;
-  for(int i=0;i<110;i++){
+  // Shorter steps while the droplet blends into the E: a linear blend of two
+  // distance fields over-estimates distance, which showed as dark seams.
+  float stepK=mix(0.8,0.55,smoothstep(0.,0.2,uM)*(1.-smoothstep(0.85,1.,uM)));
+  for(int i=0;i<140;i++){
     vec3 p=ro+rd*t;
     float d=map(p);
     glow+=1./(1.+d*d*900.);
     if(d<0.0009*t){hit=1.;break;}
-    t+=d*0.8;
+    t+=d*stepK;
     if(t>14.) break;
   }
 
@@ -272,28 +326,32 @@ void main(){
   if(hit>0.5){
     vec3 p=ro+rd*t; vec3 n=calcNormal(p); vec3 v=-rd;
     float ao=calcAO(p,n);
-    vec3 c;
-    if(uGlass>0.999){
-      c=glassE(p,n,v,rd);
-    } else {
+    vec3 c=vec3(0.);
+    if(uGlass<0.999){
       vec3 objc=vec3(0.); float ws=0.;
+      if(uDrop>0.){
+        float dd=max(length(p)-uDrop,0.0005);
+        float w=1./(dd*dd*dd*dd);
+        objc+=metal(vec3(0.97,0.95,0.96),n,v,rd,0.02)*w; ws+=w;
+      }
       for(int i=0;i<7;i++){
         float di=max(objD(i,uC[i],uR[i],p),0.0005);
         float w=1./(di*di*di*di);
         objc+=objColor(i,uC[i],uR[i],p,n,v,rd,ao)*w; ws+=w;
       }
       c=mix(objc/ws,metal(vec3(0.97,0.95,0.96),n,v,rd,0.02),uChrome);
-      c=mix(c,glassE(p,n,v,rd),uGlass);
+      c+=crimson()*pow(1.-clamp(dot(n,v),0.,1.),3.)*0.22;
+      c=aces(mix(c,vec3(0.03,0.005,0.01),smoothstep(4.,11.,t)*0.6)*1.1);
     }
-    c+=crimson()*pow(1.-clamp(dot(n,v),0.,1.),3.)*0.35*(1.-uGlass);
-    col=mix(c,vec3(0.03,0.005,0.01),smoothstep(4.,11.,t)*0.6);
-    a=1.;
+    vec4 g=uGlass>0.001?glassE(p,n,v,rd):vec4(0.);
+    col=mix(c,g.rgb,uGlass);
+    a=mix(1.,g.a,uGlass);
   }
 
   // embers drifting in the air, pulled into the hub as the objects merge
   float pull=smoothstep(2.3,3.6,uT);
   vec3 em=vec3(0.);
-  for(int i=0;i<26;i++){
+  for(int i=0;i<20;i++){
     float fi=float(i);
     vec3 pp=vec3(hash(fi*1.7)*2.-1.,hash(fi*3.1)*2.-1.,hash(fi*5.3)*2.-1.)*vec3(1.6,1.2,1.4);
     pp+=vec3(sin(uT*0.7+fi),cos(uT*0.5+fi*1.3),sin(uT*0.4+fi*0.7))*0.25;
@@ -301,17 +359,29 @@ void main(){
     vec3 op=pp-ro; float tp=dot(op,rd);
     if(tp<0.||(hit>0.5&&tp>t)) continue;
     float dd=length(op-rd*tp);
-    float sz=0.012+0.012*hash(fi*7.7);
-    em+=mix(crimson(),vec3(1.,0.8,0.75),hash(fi*9.1))*(sz*sz/(dd*dd+sz*sz*0.25))*0.55*(0.6+0.4*sin(uT*4.+fi));
+    float sz=0.007+0.008*hash(fi*7.7);
+    em+=mix(crimson(),vec3(1.,0.85,0.8),hash(fi*9.1))*(sz*sz/(dd*dd+sz*sz*0.25))*0.5*(0.6+0.4*sin(uT*4.+fi));
   }
   em*=1.-smoothstep(3.8,4.6,uT);
 
+  // The moment the E sets: a soft flash behind it and one crimson ring
+  // rolling out across the web. Both are gone well before the hand-off.
+  float st=uT-4.05;
+  float flash=exp(-st*st*22.)*step(-0.6,st);
+  float rp=clamp(st,0.,1.);
+  float rr=mix(0.1,0.46,1.-pow(1.-rp,3.));
+  float ring=exp(-pow((length(uv)-rr)*90.,2.))*(1.-rp)*(1.-rp)*step(0.,st);
+  vec3 fx=crimson()*ring*0.7+mix(crimson(),vec3(1.,0.85,0.85),0.4)*exp(-length(uv)*9.)*flash*0.45*(1.-a);
+
   float halo=clamp(glow*0.012,0.,1.)*(1.-hit);
-  col=col*a+crimson()*halo*0.8+em;
-  float alpha=clamp(a+halo*0.8+length(em)*0.8,0.,1.);
+  // The glow around the shape turns from crimson to a soft white bloom as the
+  // glass E forms, like light leaking from the panel edges.
+  vec3 haloC=mix(crimson()*0.8,(uLight>0.5?vec3(0.72,0.1,0.14):vec3(1.,0.95,0.95))*0.35,uGlass);
+  col=col+haloC*halo+em+fx;
+  float alpha=clamp(a+halo*mix(0.8,0.35,uGlass)+length(em)*0.8+ring*0.9+flash*exp(-length(uv)*9.)*0.45,0.,1.);
   // Soft circular vignette: the scene lives around the E and dissolves at the edge.
   float edge=smoothstep(0.5,0.34,length(uv));
-  gl_FragColor=vec4(pow(col,vec3(mix(0.92,1.,uGlass)))*edge,alpha*edge);
+  gl_FragColor=vec4(col*edge,alpha*edge);
 }
 `;
 
@@ -418,8 +488,16 @@ const ARRIVE = 3.45; // every object reaches the hub here
 function objectState(i: number, T: number) {
   const f = FLIGHTS[i];
   const u = easeInOut((T - f.start) / (ARRIVE - f.start));
-  const pos = bez(f.from, f.via, [0, 0, 0], u);
-  const scale = T < f.start ? 0.0001 : lerp(f.size, 0.5, smooth(0.7, 1, u));
+  // Every path is wound into one vortex around the view axis, so the tools
+  // spiral in together instead of arriving on straight lines.
+  const swirl = (i % 2 ? 1 : -1) * 0.9 * (1 - u) * (1 - u);
+  const p0 = bez(f.from, f.via, [0, 0, 0], u);
+  const cs = Math.cos(swirl);
+  const sn = Math.sin(swirl);
+  const pos: V3 = [p0[0] * cs - p0[1] * sn, p0[0] * sn + p0[1] * cs, p0[2]];
+  // Shrink as they arrive, then sink into the droplet.
+  const scale =
+    T < f.start ? 0.0001 : lerp(f.size, 0.55, smooth(0.7, 1, u)) * (1 - 0.55 * smooth(2.9, 3.4, T));
   let rot: M3;
   if (f.swim) {
     const ahead = bez(f.from, f.via, [0, 0, 0], clamp01(u + 0.02));
@@ -435,17 +513,32 @@ function objectState(i: number, T: number) {
   return { pos, scale, rot };
 }
 
+/** Ease out with a small overshoot, for the E settling into place. */
+const easeOutBack = (x: number) => {
+  const t = clamp01(x);
+  const c1 = 1.3;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+};
+
+// Resting pose of the E: turned a little so its depth and bevels show. The
+// static emblem image (emblem-hero-3d.webp) is a render of this exact frame,
+// so the hand-off from canvas to image is invisible.
+export const E_REST_Y = 0.26;
+export const E_REST_X = -0.12;
+
 function frameUniforms(T: number) {
   const cam = easeInOut(T / 4.4);
-  const eF = easeInOut((T - 3.0) / 1.5);
+  const eF = easeOutBack(easeInOut((T - 3.0) / 1.25));
   return {
     cam: [lerp(-0.9, 0, cam), lerp(0.35, 0, cam), lerp(7.2, 5.06, cam)] as V3,
-    k: smooth(2.4, 3.5, T) * 0.5,
-    m: smooth(3.1, 4.15, T),
-    chrome: smooth(2.55, 3.25, T),
-    glass: smooth(3.5, 4.3, T),
-    er: mul(ry(lerp(-1.0, 0, eF)), rx(lerp(0.4, 0, eF))),
+    k: smooth(2.3, 3.2, T) * 0.45,
+    m: smooth(3.15, 4.1, T),
+    chrome: smooth(2.5, 3.1, T),
+    glass: smooth(3.5, 4.2, T),
+    er: mul(ry(lerp(-1.2, E_REST_Y, eF)), rx(lerp(0.45, E_REST_X, eF))),
     sweep: lerp(-1.6, 1.8, smooth(4.05, 5.0, T)),
+    drop: 0.46 * smooth(2.3, 3.1, T),
   };
 }
 
@@ -463,6 +556,7 @@ export function setFrameUniforms(
   gl.uniform1f(loc("uChrome"), u.chrome);
   gl.uniform1f(loc("uGlass"), u.glass);
   gl.uniform1f(loc("uSweep"), u.sweep);
+  gl.uniform1f(loc("uDrop"), u.drop);
   gl.uniformMatrix3fv(loc("uER"), false, new Float32Array(u.er));
   const rots: number[] = [];
   const cs: number[] = [];
@@ -551,7 +645,7 @@ export default function EmblemMorph3D({
       gl.uniform1f(loc("uLight"), theme === "light" ? 1 : 0);
 
       // Adaptive resolution: start sharp, step down if the GPU can't keep up.
-      let scale = Math.min(window.devicePixelRatio || 1, 1.5);
+      let scale = Math.min(window.devicePixelRatio || 1, 2);
       const size = () => {
         const w = Math.max(1, Math.round(canvas.clientWidth * scale));
         const h = Math.max(1, Math.round(canvas.clientHeight * scale));
@@ -628,7 +722,9 @@ export default function EmblemMorph3D({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
       gl.deleteBuffer(buf);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // No loseContext() here: React can re-run this effect on the same
+      // <canvas> (StrictMode, theme change), and getContext() would then hand
+      // back the dead context. The context is freed with the canvas on unmount.
     };
   }, [theme]);
 

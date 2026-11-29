@@ -8,6 +8,8 @@ import spiderwebLight from "@/assets/spiderweb-light.svg";
 // glass material and highlight of the live render at none of the cost: 12KB,
 // painted once. 404x420.
 import emblemHero from "@/assets/emblem-hero-3d.webp";
+import emblemHeroLight from "@/assets/emblem-hero-3d-light.webp";
+import emblemMask from "@/assets/emblem-hero-3d-mask.webp";
 // The 3D intro is its own chunk, fetched only after the page is idle.
 const EmblemMorph3D = lazy(() => import("@/components/shared/EmblemMorph3D"));
 import { usePauseOffscreen } from "@/hooks/usePauseOffscreen";
@@ -161,9 +163,12 @@ function useIsSmall() {
 type AssemblyPhase = "idle" | "loading" | "playing" | "handoff";
 
 function GlassEmblem({ theme, phase = "idle" }: { theme: string; phase?: AssemblyPhase }) {
+  // The image is the centre half of the intro's final frame (rendered from
+  // EmblemMorph3D's shader), so this box is the intro canvas's box at half
+  // width with the same centre: the canvas-to-image hand-off lines up exactly.
   return (
     <div
-      className="pointer-events-none absolute aspect-[397/406] w-[5.6%] -translate-x-1/2 -translate-y-1/2 select-none"
+      className="pointer-events-none absolute aspect-square w-[13%] -translate-x-1/2 -translate-y-1/2 select-none"
       style={{ left: "calc(53.8% - 5px)", top: "45.7%" }}
     >
       <motion.div
@@ -176,30 +181,40 @@ function GlassEmblem({ theme, phase = "idle" }: { theme: string; phase?: Assembl
           gradient alone, no blur filter, so it costs nothing to composite. */}
         <div
           aria-hidden="true"
-          className="absolute -inset-[55%] rounded-full"
+          className="absolute inset-[5%] rounded-full"
           style={{
             background:
               "radial-gradient(circle, rgba(229,29,37,0.2) 0%, rgba(229,29,37,0.08) 42%, transparent 70%)",
           }}
         />
+        {/* Frosted glass: the web behind the panels is blurred through a mask
+          cut to the exact panel shapes, so the E reads as real glass rather
+          than a picture of it. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            backdropFilter: "blur(5px) saturate(1.15)",
+            WebkitBackdropFilter: "blur(5px) saturate(1.15)",
+            maskImage: `url(${emblemMask})`,
+            WebkitMaskImage: `url(${emblemMask})`,
+            maskSize: "100% 100%",
+            WebkitMaskSize: "100% 100%",
+          }}
+        />
         <img
-          src={emblemHero}
+          src={theme === "light" ? emblemHeroLight : emblemHero}
           alt=""
           aria-hidden="true"
-          width={404}
-          height={420}
+          width={768}
+          height={768}
           draggable={false}
           decoding="async"
-          className="absolute left-1/2 top-1/2 h-[135%] w-auto max-w-none -translate-x-1/2 -translate-y-1/2"
+          className="absolute inset-0 h-full w-full"
           style={{
-            // A soft lift off the web and a faint crimson bloom, both static.
-            // Light mode gets a tighter crimson-tinted shadow instead: a black
-            // one turned into a grey smudge on the pale background, and the
-            // pale glass needs a little more saturation to hold its edges.
-            filter:
-              theme === "light"
-                ? "saturate(1.25) contrast(1.06) drop-shadow(0 5px 8px rgba(120,20,25,0.22))"
-                : "drop-shadow(0 8px 14px rgba(0,0,0,0.45)) drop-shadow(0 0 16px rgba(229,29,37,0.28))",
+            // The glass carries its own edge glow from the render. Light mode
+            // gets a faint crimson lift so the pale glass holds its edges.
+            filter: theme === "light" ? "drop-shadow(0 4px 8px rgba(120,20,25,0.18))" : undefined,
           }}
         />
       </motion.div>
@@ -271,7 +286,7 @@ export function SpiderwebNetwork({
   assembleEmblem = false,
 }: {
   reduceMotion: boolean;
-  /** Homepage only: play the tools-into-E intro once per session. */
+  /** Homepage only: play the tools-into-E intro on every load. */
   assembleEmblem?: boolean;
   theme: string;
   /** Hide the value-prop badges (e.g. "More booked jobs") for pages where that copy doesn't apply - the web and emblem stay. */
@@ -300,13 +315,8 @@ export function SpiderwebNetwork({
     // Desktop and large tablets only: below lg the web is a faint backdrop
     // behind the copy, so the static emblem is the right experience there.
     if (!window.matchMedia("(min-width: 1024px)").matches) return;
-    try {
-      if (sessionStorage.getItem("ew-emblem-intro")) return;
-      sessionStorage.setItem("ew-emblem-intro", "1");
-    } catch {
-      // Storage blocked (private mode): still play, just not remembered.
-    }
-    // Never compete with the first render: wait until the browser is idle.
+    // Plays on every load of the homepage. Never compete with the first
+    // render: wait until the browser is idle.
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 600));
     const cic = window.cancelIdleCallback ?? window.clearTimeout;
     const id = ric(() => setPhase("loading"), { timeout: 1500 });

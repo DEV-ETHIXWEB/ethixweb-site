@@ -33,7 +33,7 @@ export function HeroWebVisual({
   assembleEmblem = false,
 }: {
   showBadges?: boolean;
-  /** Homepage hero only: tools fly in and form the "E" once per session. */
+  /** Homepage hero only: tools fly in and form the "E" on every load. */
   assembleEmblem?: boolean;
   /** Fades the web artwork/strands while keeping the glass emblem at full opacity. */
   webOpacity?: number;
