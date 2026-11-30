@@ -390,7 +390,7 @@ void main(){
   // than stair-stepped.
   vec3 tc=vec3(0.); float tcov=0.; float tT=1e9;
   if(uOrbit>0.5){
-    float b=dot(ro,rd), h=b*b-(dot(ro,ro)-2.7);
+    float b=dot(ro,rd), h=b*b-(dot(ro,ro)-3.4);
     if(h>0.){
       h=sqrt(h);
       float tt=max(-b-h,0.), tb=-b+h;
@@ -610,8 +610,8 @@ export const EMERGE = 4.05; // the E sets (flash + ring) and the tools spin out
 // Ring radii before the tilt: taller than wide, so after tipping back the
 // tools passing over the top still clear the E with room to breathe.
 const ORBIT_RX = 1.15; // clear of the E's sides (half width 0.48)
-const ORBIT_RY = 1.25;
-const ORBIT_SIZE = 0.5; // each tool about half the E's width
+const ORBIT_RY = 1.4;
+const ORBIT_SIZE = 0.64; // each tool about two thirds of the E's width
 const ORBIT_PERIOD = 22; // seconds per revolution: calm, never busy
 const ORBIT_TILT = 0.72; // ring tipped back ~41°: top passes behind, bottom in front
 const ORBIT_YAW = 0.2;
