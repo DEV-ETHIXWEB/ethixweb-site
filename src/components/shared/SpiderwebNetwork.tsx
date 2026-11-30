@@ -163,9 +163,10 @@ function useIsSmall() {
 type AssemblyPhase = "idle" | "loading" | "playing" | "handoff";
 
 function GlassEmblem({ theme, phase = "idle" }: { theme: string; phase?: AssemblyPhase }) {
-  // The image is the centre half of the intro's final frame (rendered from
-  // EmblemMorph3D's shader), so this box is the intro canvas's box at half
-  // width with the same centre: the canvas-to-image hand-off lines up exactly.
+  // The image is a render of the intro's final E (from EmblemMorph3D's
+  // shader) framed to a box 13% of the web wide, sharing the intro canvas's
+  // centre: the canvas-to-image hand-off lines up exactly. After the intro it
+  // carries the E while the canvas above it draws the orbiting tools.
   return (
     <div
       className="pointer-events-none absolute aspect-square w-[13%] -translate-x-1/2 -translate-y-1/2 select-none"

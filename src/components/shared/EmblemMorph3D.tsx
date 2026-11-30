@@ -6,19 +6,25 @@ import { useEffect, useRef, useState } from "react";
  * Seven large trade objects (two swimming fish, a chrome wrench, a
  * screwdriver, a cordless drill, a copper pipe elbow and an HVAC fan) fly in
  * from different depths, spiral into the hub, melt together like liquid
- * chrome and set as the glass "E". Everything is generated in code: no model
- * files, textures or images are downloaded.
+ * chrome and set as the glass "E". As it sets, the tools spin back out of it
+ * and settle into a slow, tilted orbit, revolving around the E for as long
+ * as the hero is on screen. Everything is generated in code: no model files,
+ * textures or images are downloaded.
  *
  * Built as one raymarched fragment shader (signed distance fields with smooth
  * union) rather than a Three.js scene: there is no 3D library to download,
  * the morph is a real geometric blend instead of a crossfade, and every
  * per-object transform is computed once per frame on the CPU and passed in
- * as uniforms. The canvas adapts its resolution to the GPU, renders only
- * while the intro plays, then hands back to the static emblem image and
- * frees its WebGL context.
+ * as uniforms. After the intro the crisp static emblem image carries the E
+ * and this canvas draws only the orbiting tools (using the E for depth, so a
+ * tool behind it is seen through the glass). The canvas adapts its resolution
+ * to the GPU, caps the orbit at 60fps, and stops rendering while the hero is
+ * off screen.
  */
 
 export const MORPH_TOTAL = 5.2; // seconds
+/** Canvas box (36% of the web) over the 26% the scene was framed for. */
+const FOVK = 36 / 26;
 const HANDOFF_AT = 4.75; // static emblem fades back in from here
 
 const N = 7;
@@ -43,6 +49,11 @@ uniform float uGlass;    // chrome -> emblem glass
 uniform mat3 uER;        // E orientation
 uniform float uSweep;    // light sweep across the E
 uniform float uDrop;     // radius of the liquid-chrome droplet the tools sink into
+uniform float uOrbit;    // 1 once the tools have left the E and revolve around it
+uniform float uEVis;     // how much of the glass E this canvas draws (the image takes over)
+uniform float uHi;       // index of the tool in the spotlight
+uniform float uHiAmt;    // how lit the spotlight is (0..1)
+const float FOVK=${FOVK.toFixed(6)}; // canvas width over the width the scene was framed for
 
 mat3 rotX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
 mat3 rotZ(float a){float c=cos(a),s=sin(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
@@ -188,10 +199,26 @@ float objs(vec3 p){
   return d;
 }
 float map(vec3 p){
+  if(uM>=0.999) return sdE(uER*p);
   float d=objs(p);
   if(uM<=0.) return d;
   float e=sdE(uER*p);
   return mix(smin(d,e,0.3*(1.-uM)+0.02),e,uM);
+}
+// The orbiting tools: separate solid objects, no liquid blending.
+float mapT(vec3 p){
+  float d=1e9;
+  for(int i=0;i<7;i++){ d=min(d,objD(i,uC[i],uR[i],p)); }
+  return d;
+}
+vec3 normalT(vec3 p){
+  const vec2 k=vec2(1.,-1.); const float h=0.0008;
+  return normalize(k.xyy*mapT(p+k.xyy*h)+k.yyx*mapT(p+k.yyx*h)+k.yxy*mapT(p+k.yxy*h)+k.xxx*mapT(p+k.xxx*h));
+}
+float aoT(vec3 p, vec3 n){
+  float o=0.,s=1.;
+  for(int i=1;i<4;i++){float h=0.015*float(i);o+=(h-mapT(p+n*h))*s;s*=0.7;}
+  return clamp(1.-3.*o,0.,1.);
 }
 vec3 calcNormal(vec3 p){
   const vec2 k=vec2(1.,-1.); const float h=0.0012;
@@ -303,23 +330,32 @@ float hash(float n){return fract(sin(n)*43758.5453);}
 
 void main(){
   vec2 uv=(gl_FragCoord.xy-0.5*uRes)/uRes.y;
+  // The canvas box is 36% of the web, wider than the 26% the scene was
+  // framed for, so the orbit has room. Widening the field of view by the same
+  // ratio keeps the E at exactly the same size and perspective on screen.
+  vec2 uq=uv*FOVK;
   vec3 ro=uCam;
   vec3 fw=normalize(-ro);
   vec3 rt=normalize(cross(fw,vec3(0.,1.,0.)));
   vec3 up=cross(rt,fw);
-  vec3 rd=normalize(fw+(uv.x*rt+uv.y*up)*0.72);
+  vec3 rd=normalize(fw+(uq.x*rt+uq.y*up)*0.72);
 
-  float t=0.; float hit=0.; float glow=0.;
+  float t=0.; float hit=0.; float glow=0.; float tEnd=14.;
+  // Once only the E is left, march just the rays that can reach it.
+  if(uM>=0.999){
+    float b=dot(ro,rd), h=b*b-(dot(ro,ro)-0.7);
+    if(h<0.){ tEnd=-1.; } else { h=sqrt(h); t=max(-b-h,0.); tEnd=-b+h; }
+  }
   // Shorter steps while the droplet blends into the E: a linear blend of two
   // distance fields over-estimates distance, which showed as dark seams.
   float stepK=mix(0.8,0.55,smoothstep(0.,0.2,uM)*(1.-smoothstep(0.85,1.,uM)));
   for(int i=0;i<140;i++){
+    if(t>tEnd) break;
     vec3 p=ro+rd*t;
     float d=map(p);
     glow+=1./(1.+d*d*900.);
     if(d<0.0009*t){hit=1.;break;}
     t+=d*stepK;
-    if(t>14.) break;
   }
 
   vec3 col=vec3(0.); float a=0.;
@@ -348,6 +384,62 @@ void main(){
     a=mix(1.,g.a,uGlass);
   }
 
+  // ---- the tools revolving around the E ----
+  // Marched only inside the orbit's bounding sphere. The closest approach of
+  // each ray gives sub-pixel coverage, so silhouettes come out smooth rather
+  // than stair-stepped.
+  vec3 tc=vec3(0.); float tcov=0.; float tT=1e9;
+  if(uOrbit>0.5){
+    float b=dot(ro,rd), h=b*b-(dot(ro,ro)-2.7);
+    if(h>0.){
+      h=sqrt(h);
+      float tt=max(-b-h,0.), tb=-b+h;
+      float best=1e9, tbest=tt; float th=0.;
+      for(int i=0;i<110;i++){
+        vec3 p=ro+rd*tt;
+        float d=mapT(p);
+        float r=d/tt;
+        if(r<best){best=r;tbest=tt;}
+        if(d<0.0005*tt){th=1.;tbest=tt;break;}
+        tt+=d*0.9;
+        if(tt>tb) break;
+      }
+      float ang=0.72*FOVK/uRes.y;
+      tcov=th>0.5?1.:1.-smoothstep(0.15*ang,1.25*ang,best);
+      if(tcov>0.002){
+        vec3 p=ro+rd*tbest; vec3 n=normalT(p); vec3 v=-rd;
+        float ao=aoT(p,n);
+        vec3 objc=vec3(0.); float ws=0.; float wh=0.;
+        for(int i=0;i<7;i++){
+          float di=max(objD(i,uC[i],uR[i],p),0.0005);
+          float w=1./(di*di*di*di);
+          objc+=objColor(i,uC[i],uR[i],p,n,v,rd,ao)*w; ws+=w;
+          if(abs(float(i)-uHi)<0.5) wh=w;
+        }
+        // Small tools on a dark web need a clear edge to read at a glance:
+        // a crimson rim plus a soft white edge light and a touch more exposure.
+        float fr=pow(1.-clamp(dot(n,v),0.,1.),3.);
+        // The tool in the spotlight gets a brighter edge light while its
+        // caption is up: a quiet cue, not a glow.
+        float hl=(wh/ws)*uHiAmt;
+        vec3 c=objc/ws+crimson()*fr*0.5+vec3(1.,0.92,0.92)*pow(fr,1.4)*(0.32+0.55*hl);
+        tc=aces(c*(1.4+0.25*hl)); tT=tbest;
+      }
+    }
+  }
+
+  // Composite: the glass E (only the share this canvas still draws) and the
+  // tools, in depth order. A tool behind the E is seen through the glass.
+  vec3 eC=col*uEVis; float eA=a*uEVis;
+  if(tcov>0.002){
+    if(hit>0.5&&t<tT){
+      float through=(1.-a)*tcov;
+      col=eC+tc*through; a=eA+through;
+    } else {
+      col=tc*tcov+eC*(1.-tcov); a=tcov+eA*(1.-tcov);
+    }
+  } else { col=eC; a=eA; }
+
   // embers drifting in the air, pulled into the hub as the objects merge
   float pull=smoothstep(2.3,3.6,uT);
   vec3 em=vec3(0.);
@@ -370,17 +462,17 @@ void main(){
   float flash=exp(-st*st*22.)*step(-0.6,st);
   float rp=clamp(st,0.,1.);
   float rr=mix(0.1,0.46,1.-pow(1.-rp,3.));
-  float ring=exp(-pow((length(uv)-rr)*90.,2.))*(1.-rp)*(1.-rp)*step(0.,st);
-  vec3 fx=crimson()*ring*0.7+mix(crimson(),vec3(1.,0.85,0.85),0.4)*exp(-length(uv)*9.)*flash*0.45*(1.-a);
+  float ring=exp(-pow((length(uq)-rr)*90.,2.))*(1.-rp)*(1.-rp)*step(0.,st);
+  vec3 fx=crimson()*ring*0.7+mix(crimson(),vec3(1.,0.85,0.85),0.4)*exp(-length(uq)*9.)*flash*0.45*(1.-a);
 
-  float halo=clamp(glow*0.012,0.,1.)*(1.-hit);
+  float halo=clamp(glow*0.012,0.,1.)*(1.-hit)*uEVis;
   // The glow around the shape turns from crimson to a soft white bloom as the
   // glass E forms, like light leaking from the panel edges.
   vec3 haloC=mix(crimson()*0.8,(uLight>0.5?vec3(0.72,0.1,0.14):vec3(1.,0.95,0.95))*0.35,uGlass);
   col=col+haloC*halo+em+fx;
-  float alpha=clamp(a+halo*mix(0.8,0.35,uGlass)+length(em)*0.8+ring*0.9+flash*exp(-length(uv)*9.)*0.45,0.,1.);
+  float alpha=clamp(a+halo*mix(0.8,0.35,uGlass)+length(em)*0.8+ring*0.9+flash*exp(-length(uq)*9.)*0.45,0.,1.);
   // Soft circular vignette: the scene lives around the E and dissolves at the edge.
-  float edge=smoothstep(0.5,0.34,length(uv));
+  float edge=smoothstep(0.5,0.38,length(uv));
   gl_FragColor=vec4(col*edge,alpha*edge);
 }
 `;
@@ -513,6 +605,95 @@ function objectState(i: number, T: number) {
   return { pos, scale, rot };
 }
 
+// ---------- the orbit: the tools come back out and revolve around the E ----
+export const EMERGE = 4.05; // the E sets (flash + ring) and the tools spin out
+// Ring radii before the tilt: taller than wide, so after tipping back the
+// tools passing over the top still clear the E with room to breathe.
+const ORBIT_RX = 1.15; // clear of the E's sides (half width 0.48)
+const ORBIT_RY = 1.25;
+const ORBIT_SIZE = 0.5; // each tool about half the E's width
+const ORBIT_PERIOD = 22; // seconds per revolution: calm, never busy
+const ORBIT_TILT = 0.72; // ring tipped back ~41°: top passes behind, bottom in front
+const ORBIT_YAW = 0.2;
+const easeOutCubic = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
+
+/** Point on the tilted ring for angle th, at fraction r of its full size. */
+const ringPoint = (th: number, r: number): V3 => {
+  const x = r * ORBIT_RX * Math.cos(th);
+  const y0 = r * ORBIT_RY * Math.sin(th);
+  const y = y0 * Math.cos(ORBIT_TILT);
+  const z = -y0 * Math.sin(ORBIT_TILT);
+  return [
+    x * Math.cos(ORBIT_YAW) + z * Math.sin(ORBIT_YAW),
+    y,
+    -x * Math.sin(ORBIT_YAW) + z * Math.cos(ORBIT_YAW),
+  ];
+};
+
+function orbitState(i: number, T: number) {
+  // Staggered emergence: each tool spins out of the E a beat after the last.
+  const e = easeOutCubic((T - EMERGE - i * 0.08) / 1.4);
+  const th = (i * Math.PI * 2) / N + ((T - EMERGE) * Math.PI * 2) / ORBIT_PERIOD - (1 - e) * 1.4;
+  const r = (0.08 + 0.92 * e) * (1 + 0.025 * Math.sin(T * 0.9 + i * 1.7));
+  const p = ringPoint(th, r);
+  const pos: V3 = [p[0], p[1] + 0.022 * Math.sin(T * 1.1 + i * 2.3), p[2]];
+  const a = ringPoint(th + 0.01, r);
+  const tangent: V3 = [a[0] - p[0], a[1] - p[1], a[2] - p[2]];
+  const swim = FLIGHTS[i].swim;
+  // Each tool travels nose-first along the ring and stays broadside to the
+  // viewer, rocking gently, so its silhouette is readable all the way round.
+  const rock = swim ? Math.sin(T * 1.3 + i) * 0.25 : Math.sin(T * 0.7 + i * 1.9) * 0.42;
+  const rot = lookAlong(tangent, rock);
+  return { pos, scale: Math.max(0.0001, ORBIT_SIZE * e), rot };
+}
+
+// ---------- the spotlight: one tool at a time gets a caption ----------
+/** One short, honest line per tool, tied to the trades Ethixweb serves. */
+export const TOOL_CAPTIONS = [
+  { name: "Fishing guides", line: "Charter calendars, booked solid." },
+  { name: "Wrench", line: "A plumber's everyday essential." },
+  { name: "Screwdriver", line: "On every tech's belt, every job." },
+  { name: "Cordless drill", line: "Where every install begins." },
+  { name: "Copper pipe", line: "The backbone of every plumbing run." },
+  { name: "HVAC fan", line: "Comfort in every season." },
+  { name: "Marine & fishing", line: "From the dock to page one." },
+] as const;
+
+// The stage is the bottom of the ring: its front, where the tools are
+// largest, and the open space between the hero's lower badges ("Map Pack
+// ranking" on the left, "Revenue tracked" on the right). With seven tools on
+// a 22s revolution one passes it about every 3s, so each takes its turn in
+// order without any timers.
+const STAGE = -1.4;
+const SPOT_FROM = 6.4; // once every tool has settled into the orbit
+const TAU = Math.PI * 2;
+const wrapPi = (a: number) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+
+export function spotlight(T: number) {
+  if (T < SPOT_FROM) return { i: 0, amt: 0 };
+  let i = 0;
+  let best = Infinity;
+  for (let k = 0; k < N; k++) {
+    const th = (k * TAU) / N + ((T - EMERGE) * TAU) / ORBIT_PERIOD;
+    const d = Math.abs(wrapPi(th - STAGE));
+    if (d < best) {
+      best = d;
+      i = k;
+    }
+  }
+  // Full for ~1.7s around the stage, easing in and out over ~0.6s each side,
+  // with a short rest between captions (tools are 0.9 rad apart).
+  return { i, amt: (1 - smooth(0.22, 0.4, best)) * smooth(SPOT_FROM, SPOT_FROM + 0.8, T) };
+}
+
+/** Tool i on the canvas, as fractions of the canvas box, plus its radius. */
+export function toolOnScreen(i: number, T: number) {
+  const s = orbitState(i, T);
+  const depth = frameUniforms(T).cam[2] - s.pos[2];
+  const k = 1 / (depth * 0.72 * FOVK);
+  return { x: 0.5 + s.pos[0] * k, y: 0.5 - s.pos[1] * k, r: s.scale * 0.5 * k };
+}
+
 /** Ease out with a small overshoot, for the E settling into place. */
 const easeOutBack = (x: number) => {
   const t = clamp01(x);
@@ -533,7 +714,8 @@ function frameUniforms(T: number) {
   return {
     cam: [lerp(-0.9, 0, cam), lerp(0.35, 0, cam), lerp(7.2, 5.06, cam)] as V3,
     k: smooth(2.3, 3.2, T) * 0.45,
-    m: smooth(3.15, 4.1, T),
+    // Fully the E by the time the tools leave it, so they never blend back in.
+    m: smooth(3.15, EMERGE, T),
     chrome: smooth(2.5, 3.1, T),
     glass: smooth(3.5, 4.2, T),
     er: mul(ry(lerp(-1.2, E_REST_Y, eF)), rx(lerp(0.45, E_REST_X, eF))),
@@ -549,7 +731,15 @@ export function setFrameUniforms(
   T: number,
 ) {
   const u = frameUniforms(T);
-  gl.uniform1f(loc("uT"), T);
+  // The shader's clock wraps after the intro, by a whole number of 2π so the
+  // fan spin and fish tail stay continuous, and float precision never drifts.
+  const W = 12;
+  gl.uniform1f(loc("uT"), T < W ? T : W + ((T - W) % (Math.PI * 2)));
+  gl.uniform1f(loc("uOrbit"), T >= EMERGE ? 1 : 0);
+  gl.uniform1f(loc("uEVis"), 1 - smooth(HANDOFF_AT, MORPH_TOTAL, T));
+  const sp = spotlight(T);
+  gl.uniform1f(loc("uHi"), sp.i);
+  gl.uniform1f(loc("uHiAmt"), sp.amt);
   gl.uniform3f(loc("uCam"), u.cam[0], u.cam[1], u.cam[2]);
   gl.uniform1f(loc("uK"), u.k);
   gl.uniform1f(loc("uM"), u.m);
@@ -561,7 +751,7 @@ export function setFrameUniforms(
   const rots: number[] = [];
   const cs: number[] = [];
   for (let i = 0; i < N; i++) {
-    const s = objectState(i, T);
+    const s = T >= EMERGE ? orbitState(i, T) : objectState(i, T);
     rots.push(...s.rot);
     cs.push(s.pos[0], s.pos[1], s.pos[2], s.scale);
   }
@@ -595,6 +785,18 @@ export default function EmblemMorph3D({
   const cb = useRef({ onStart, onHandoff, onEnd });
   cb.current = { onStart, onHandoff, onEnd };
   const [fading, setFading] = useState(false);
+  // Scene clock, kept across effect re-runs (theme switch), so the orbit
+  // carries on where it was instead of replaying the intro.
+  const clock = useRef(0);
+  // Spotlight caption: positioned straight from the frame loop through refs
+  // (no React render per frame); only the text changes through state, once
+  // per tool, while the caption is faded out.
+  const [cap, setCap] = useState(0);
+  const capWrap = useRef<HTMLDivElement>(null);
+  const capLine = useRef<SVGLineElement>(null);
+  const capDot = useRef<SVGCircleElement>(null);
+  const capChip = useRef<HTMLDivElement>(null);
+  const capShown = useRef(-1);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -622,6 +824,7 @@ export default function EmblemMorph3D({
     let raf = 0;
     let dead = false;
     let buf: WebGLBuffer | null = null;
+    let stopObserving = () => {};
 
     const begin = () => {
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
@@ -663,11 +866,54 @@ export default function EmblemMorph3D({
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       size();
 
-      let T = 0;
+      const placeCaption = (T: number) => {
+        const wrap = capWrap.current;
+        if (!wrap) return;
+        const sp = spotlight(T);
+        wrap.style.opacity = String(sp.amt);
+        if (sp.amt <= 0.001) return;
+        if (capShown.current !== sp.i) {
+          capShown.current = sp.i;
+          setCap(sp.i);
+        }
+        const t = toolOnScreen(sp.i, T);
+        // Leader runs outward from the E's centre through the tool.
+        const dx = t.x - 0.5;
+        const dy = t.y - 0.5;
+        const dl = Math.hypot(dx, dy) || 1;
+        const ux = dx / dl;
+        const uy = dy / dl;
+        const x1 = t.x + ux * (t.r + 0.012);
+        const y1 = t.y + uy * (t.r + 0.012);
+        const x2 = t.x + ux * (t.r + 0.075);
+        const y2 = t.y + uy * (t.r + 0.075);
+        capLine.current?.setAttribute("x1", String(x1 * 100));
+        capLine.current?.setAttribute("y1", String(y1 * 100));
+        capLine.current?.setAttribute("x2", String(x2 * 100));
+        capLine.current?.setAttribute("y2", String(y2 * 100));
+        capDot.current?.setAttribute("cx", String(x1 * 100));
+        capDot.current?.setAttribute("cy", String(y1 * 100));
+        const chip = capChip.current;
+        if (chip) {
+          chip.style.left = `${x2 * 100}%`;
+          chip.style.top = `${y2 * 100}%`;
+          // Below the tool the chip hangs from the leader and reads to the
+          // right; elsewhere it sits beside the leader's end.
+          chip.style.transform =
+            uy > 0.7
+              ? "translate(-14px,4px)"
+              : ux >= 0
+                ? "translate(6px,-50%)"
+                : "translate(calc(-100% - 6px),-50%)";
+        }
+      };
+
       let last = 0;
+      let lastDraw = 0;
       let slow = 0;
       let crawl = 0;
       let frames = 0;
+      let started = false;
       let handed = false;
       const frame = (now: number) => {
         if (dead) return;
@@ -675,10 +921,18 @@ export default function EmblemMorph3D({
         // slows the scene for a moment instead of skipping part of it.
         const dt = last ? now - last : 16;
         last = now;
-        if (frames > 0) T += Math.min(dt, 50) / 1000;
+        if (frames > 0) clock.current += Math.min(dt, 50) / 1000;
+        const T = clock.current;
         frames++;
-        if (frames > 3 && dt > 26) slow++;
-        if (slow >= 3 && scale > 0.45) {
+        raf = requestAnimationFrame(frame);
+        // The slow orbit needs no more than 60fps: on 120Hz screens every
+        // other frame is skipped, halving the GPU work while it runs on.
+        if (T > MORPH_TOTAL && now - lastDraw < 15) return;
+        lastDraw = now;
+        // Step resolution down only for sustained slowness: one-off hitches
+        // while the page is still loading must not cost sharpness for good.
+        slow = frames > 60 && dt > 26 ? slow + 1 : 0;
+        if (slow >= 8 && scale > 0.45) {
           scale = Math.max(0.45, scale * 0.72);
           slow = 0;
           size();
@@ -686,22 +940,42 @@ export default function EmblemMorph3D({
         // Still crawling at the lowest resolution: hand back to the static E.
         if (scale <= 0.45 && dt > 90 && ++crawl >= 6) {
           // Cross-fade back to the static E rather than cutting out.
+          cancelAnimationFrame(raf);
           cb.current.onHandoff();
           setFading(true);
           window.setTimeout(() => cb.current.onEnd(), 450);
           return;
         }
-        setFrameUniforms(gl, loc, Math.min(T, MORPH_TOTAL));
+        setFrameUniforms(gl, loc, T);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        if (frames === 1) cb.current.onStart();
+        placeCaption(T);
+        // During the intro the canvas draws the E itself; from the hand-off
+        // the static image carries the E and the canvas keeps the tools.
+        if (!started && T < HANDOFF_AT) {
+          started = true;
+          cb.current.onStart();
+        }
         if (!handed && T >= HANDOFF_AT) {
           handed = true;
           cb.current.onHandoff();
-          setFading(true);
         }
-        if (T >= MORPH_TOTAL) return cb.current.onEnd();
-        raf = requestAnimationFrame(frame);
       };
+
+      // Run only while the hero is on screen: scrolled away, nothing renders.
+      let visible = true;
+      const io = new IntersectionObserver(([entry]) => {
+        if (dead) return;
+        const now = entry.isIntersecting;
+        if (now === visible) return;
+        visible = now;
+        cancelAnimationFrame(raf);
+        if (visible) {
+          last = 0;
+          raf = requestAnimationFrame(frame);
+        }
+      });
+      io.observe(canvas);
+      stopObserving = () => io.disconnect();
       raf = requestAnimationFrame(() => (raf = requestAnimationFrame(frame)));
     };
 
@@ -718,6 +992,7 @@ export default function EmblemMorph3D({
     return () => {
       dead = true;
       cancelAnimationFrame(raf);
+      stopObserving();
       gl.deleteProgram(prog);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
@@ -728,12 +1003,53 @@ export default function EmblemMorph3D({
     };
   }, [theme]);
 
+  const caption = TOOL_CAPTIONS[cap];
+  const light = theme === "light";
   return (
-    <canvas
-      ref={canvasRef}
+    <div
       aria-hidden="true"
-      className="pointer-events-none absolute aspect-square w-[26%] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-[450ms] ease-out"
+      className="pointer-events-none absolute aspect-square w-[36%] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-[450ms] ease-out"
       style={{ left: "calc(53.8% - 5px)", top: "45.7%", opacity: fading ? 0 : 1 }}
-    />
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      {/* Spotlight caption: a hairline from the tool to a small glass chip in
+        the same style as the hero's badges. */}
+      <div ref={capWrap} className="absolute inset-0" style={{ opacity: 0 }}>
+        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100">
+          <line
+            ref={capLine}
+            stroke={light ? "rgba(192,39,45,0.55)" : "rgba(255,200,204,0.55)"}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle ref={capDot} r={0.55} fill={light ? "rgb(192,39,45)" : "rgb(255,214,217)"} />
+        </svg>
+        <div
+          ref={capChip}
+          className="glass absolute whitespace-nowrap rounded-xl px-3.5 py-2 leading-snug"
+          style={{
+            // Denser than the badges' glass: the caption sits over the web's
+            // brightest strands and must stay readable at a glance.
+            background: light
+              ? "linear-gradient(135deg, rgba(255,255,255,0.94), rgba(252,244,244,0.9))"
+              : "linear-gradient(135deg, rgba(46,14,18,0.94), rgba(20,10,11,0.92))",
+            boxShadow: light ? "0 6px 18px rgba(120,20,25,0.14)" : "0 8px 24px rgba(0,0,0,0.45)",
+          }}
+        >
+          <div
+            className="text-[13px] font-semibold"
+            style={{ color: light ? "rgba(20,16,15,0.92)" : "rgba(255,255,255,0.94)" }}
+          >
+            {caption.name}
+          </div>
+          <div
+            className="text-[12px]"
+            style={{ color: light ? "rgba(20,16,15,0.7)" : "rgba(255,255,255,0.72)" }}
+          >
+            {caption.line}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
