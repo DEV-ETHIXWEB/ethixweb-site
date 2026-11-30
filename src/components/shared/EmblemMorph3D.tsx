@@ -607,33 +607,39 @@ function objectState(i: number, T: number) {
 
 // ---------- the orbit: the tools come back out and revolve around the E ----
 export const EMERGE = 4.05; // the E sets (flash + ring) and the tools spin out
-// Ring radii before the tilt: taller than wide, so after tipping back the
-// tools passing over the top still clear the E with room to breathe.
-const ORBIT_RX = 1.15; // clear of the E's sides (half width 0.48)
-const ORBIT_RY = 1.4;
+// A true circle on screen, tipped back only slightly (~9°) for a hint of
+// depth. Its centre is lifted by exactly what perspective takes away from the
+// far (top) side, so the gap between the tools and the E is even all round.
+const ORBIT_R = 1.32; // clear of the E's corners (half diagonal 0.69) with a tool's length to spare
 const ORBIT_SIZE = 0.64; // each tool about two thirds of the E's width
 const ORBIT_PERIOD = 22; // seconds per revolution: calm, never busy
-const ORBIT_TILT = 0.72; // ring tipped back ~41°: top passes behind, bottom in front
-const ORBIT_YAW = 0.2;
+const ORBIT_TILT = 0.15;
+const CAM_Z = 5.06; // camera distance once the intro has settled
+const ORBIT_LIFT = (() => {
+  const dz = ORBIT_R * Math.tan(ORBIT_TILT);
+  const kFar = CAM_Z / (CAM_Z + dz);
+  const kNear = CAM_Z / (CAM_Z - dz);
+  return (ORBIT_R * (kNear - kFar)) / (kNear + kFar);
+})();
+// Order around the ring, by tool index (0 fish, 1 wrench, 2 screwdriver,
+// 3 drill, 4 copper pipe, 5 HVAC fan, 6 fish): fish, wrench, fan, drill,
+// fish, screwdriver, pipe. The two fish never sit side by side, with the HVAC
+// fan midway between them and the plumbing tools across the ring.
+const SLOT = [0, 1, 5, 3, 6, 2, 4];
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
 
-/** Point on the tilted ring for angle th, at fraction r of its full size. */
+/** Point on the ring for angle th, at fraction r of its full size. */
 const ringPoint = (th: number, r: number): V3 => {
-  const x = r * ORBIT_RX * Math.cos(th);
-  const y0 = r * ORBIT_RY * Math.sin(th);
-  const y = y0 * Math.cos(ORBIT_TILT);
-  const z = -y0 * Math.sin(ORBIT_TILT);
-  return [
-    x * Math.cos(ORBIT_YAW) + z * Math.sin(ORBIT_YAW),
-    y,
-    -x * Math.sin(ORBIT_YAW) + z * Math.cos(ORBIT_YAW),
-  ];
+  const x = r * ORBIT_R * Math.cos(th);
+  const y = r * ORBIT_R * Math.sin(th);
+  return [x, y + r * ORBIT_LIFT, -y * Math.tan(ORBIT_TILT)];
 };
 
 function orbitState(i: number, T: number) {
   // Staggered emergence: each tool spins out of the E a beat after the last.
   const e = easeOutCubic((T - EMERGE - i * 0.08) / 1.4);
-  const th = (i * Math.PI * 2) / N + ((T - EMERGE) * Math.PI * 2) / ORBIT_PERIOD - (1 - e) * 1.4;
+  const th =
+    (SLOT[i] * Math.PI * 2) / N + ((T - EMERGE) * Math.PI * 2) / ORBIT_PERIOD - (1 - e) * 1.4;
   const r = (0.08 + 0.92 * e) * (1 + 0.025 * Math.sin(T * 0.9 + i * 1.7));
   const p = ringPoint(th, r);
   const pos: V3 = [p[0], p[1] + 0.022 * Math.sin(T * 1.1 + i * 2.3), p[2]];
@@ -674,7 +680,7 @@ export function spotlight(T: number) {
   let i = 0;
   let best = Infinity;
   for (let k = 0; k < N; k++) {
-    const th = (k * TAU) / N + ((T - EMERGE) * TAU) / ORBIT_PERIOD;
+    const th = (SLOT[k] * TAU) / N + ((T - EMERGE) * TAU) / ORBIT_PERIOD;
     const d = Math.abs(wrapPi(th - STAGE));
     if (d < best) {
       best = d;
@@ -702,11 +708,11 @@ const easeOutBack = (x: number) => {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 };
 
-// Resting pose of the E: turned a little so its depth and bevels show. The
+// Resting pose of the E: square to the viewer, like the brand mark. The
 // static emblem image (emblem-hero-3d.webp) is a render of this exact frame,
 // so the hand-off from canvas to image is invisible.
-export const E_REST_Y = 0.26;
-export const E_REST_X = -0.12;
+export const E_REST_Y = 0;
+export const E_REST_X = 0;
 
 function frameUniforms(T: number) {
   const cam = easeInOut(T / 4.4);
