@@ -1,8 +1,8 @@
-// Seasonal promotion band for the homepage (Black Friday 2026).
+// Seasonal promotion band for the homepage (Christmas 2026).
 //
 // Driven by dates rather than a hand-flipped boolean, for one reason: the
 // thing that makes a sale look cheap is finding it still on the site in
-// December. This knows its own window and retires itself.
+// February. This knows its own window and retires itself.
 //
 // Phases:
 //   before  -> teaser, counting down to the open.
@@ -12,7 +12,7 @@
 // Deliberately NO numbers anywhere in this file. Not a percentage, not an
 // "up to", not a struck-through price. Every figure on a page is a promise
 // someone can hold you to, and the discount is settled per client on the
-// call. The copy commits to SCOPE - every service, every package - which is
+// call. The copy commits to SCOPE, every service and every package, which is
 // the part that is true for everyone and costs nothing to honour.
 
 export type PromoPhase = "before" | "live" | "after";
@@ -21,46 +21,94 @@ export const PROMO = {
   /** Master switch. Set false to pull the band regardless of date. */
   enabled: true,
 
-  /** When the teaser starts showing. Set to today so it is live the moment
-   * this deploys; push to Date.UTC(2026, 9, 23) to hold it until Friday. */
-  teaserFrom: Date.UTC(2026, 9, 19, 0, 0),
-  /** Offer opens: 27 Nov 2026, 00:00 Pacific (08:00 UTC). */
-  startsAt: Date.UTC(2026, 10, 27, 8, 0),
-  /** Offer closes: 30 Nov 2026, 23:59 Pacific (07:59 UTC on 1 Dec). The
+  /** When the teaser starts showing. */
+  teaserFrom: Date.UTC(2026, 10, 24, 0, 0),
+  /** Offer opens: 1 Dec 2026, 00:00 Pacific (08:00 UTC). */
+  startsAt: Date.UTC(2026, 11, 1, 8, 0),
+  /** Offer closes: 31 Dec 2026, 23:59 Pacific (07:59 UTC on 1 Jan). The
    * audience is US home service businesses, so a deadline that lapsed at
    * midnight GMT would expire mid-afternoon for a contractor in Seattle. */
-  endsAt: Date.UTC(2026, 11, 1, 7, 59),
+  endsAt: Date.UTC(2027, 0, 1, 7, 59),
 
-  startLabel: "27 November",
-  windowLabel: "27 to 30 November",
+  startLabel: "1 December",
+  windowLabel: "1 to 31 December",
 
-  eyebrow: "Black Friday 2026",
+  eyebrow: "Christmas 2026",
 
-  headline: "Every service. One week.",
-  headlineAccent: "Once a year.",
+  /** Set at display size in the band. The accent word gets the lit gradient. */
+  headline: "Merry",
+  headlineAccent: "Christmas",
+
+  /** The promise line under the headline, split so the accent half can carry
+   * the drawn underline. */
+  promise: "Every service, under one tree.",
+  promiseAccent: "Once a year.",
 
   teaserBody:
-    "On 27 November we open the only discount we run all year, and it covers everything we do. Every service, every package, nothing held back. Start the build in November and you launch before the January rush instead of during it.",
+    "On 1 December we open the only discount we run all year, and it covers everything we do. Every service, every package, nothing held back. Start the build in December and you launch before the January rush instead of during it.",
 
   liveBody:
     "Our only discount of the year is open, and it covers everything we do. Every service, every package, nothing held back. Start the build now and you launch before the January rush instead of during it.",
 
-  /** The four things the offer covers. `detail` is about what the client
-   * gets, never an amount. */
+  /** The star on top of the tree, and the opening state. Scope, never an
+   * amount. */
+  star: {
+    name: "The whole tree",
+    detail: "Every service we offer",
+    promise: "Take one, or take all four. The same discount applies either way.",
+  },
+
+  /** The four things the offer covers, in the order they hang on the tree.
+   * `detail` and `promise` are about what the client gets, never an amount. */
   services: [
-    { name: "Websites", detail: "Redesign, landing pages, maintenance" },
-    { name: "AI automation", detail: "Receptionist, chatbot, human handoff" },
-    { name: "SEO", detail: "Technical, content, local authority" },
-    { name: "Google & Meta ads", detail: "Build, tracking, weekly optimisation" },
+    {
+      id: "websites",
+      name: "Websites",
+      detail: "Redesign, landing pages, maintenance",
+      promise: "Built to be found and to book jobs. Fast on a phone, and yours to keep.",
+    },
+    {
+      id: "ai",
+      name: "AI automation",
+      detail: "Receptionist, chatbot, human handoff",
+      promise: "The calls you miss after six get answered, qualified and booked.",
+    },
+    {
+      id: "seo",
+      name: "SEO",
+      detail: "Technical, content, local authority",
+      promise: "A site search engines can read, and a map presence where you work.",
+    },
+    {
+      id: "ads",
+      name: "Google & Meta ads",
+      detail: "Build, tracking, weekly optimisation",
+      promise: "Campaigns built around booked jobs, with the tracking wired up right.",
+    },
   ],
 
-  /** The line beside the CTA. Scope, not amount - and the same promise in
+  /** Also in the offer, hung as candy canes rather than baubles: real
+   * catalogue services (see lib/services-catalog.ts), just not the four the
+   * band leads on. Secondary on purpose - a tree with nine equal ornaments
+   * has no headline. Swap or extend freely; the tree places whatever is
+   * here, up to four. */
+  extras: [
+    { id: "csr", name: "CSR cover", detail: "Calls answered after hours" },
+    { id: "crm", name: "CRM integration", detail: "Leads land in your pipeline" },
+    { id: "email", name: "Email marketing", detail: "Win back old customers" },
+    { id: "reports", name: "Reporting", detail: "What every dollar did" },
+  ],
+
+  /** The line beside the CTA. Scope, not amount, and the same promise in
    * both phases, because the scope does not change when the clock starts. */
   scopeNote: "Every service we offer is included. No exceptions.",
 
   ctaTeaser: "Get on the early list",
   ctaLive: "Claim your offer",
 } as const;
+
+export type PromoService = (typeof PROMO.services)[number];
+export type PromoExtra = (typeof PROMO.extras)[number];
 
 export function promoPhase(now: number = Date.now()): PromoPhase {
   if (now < PROMO.startsAt) return "before";

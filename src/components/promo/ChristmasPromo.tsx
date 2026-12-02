@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { Container } from "@/components/shared/Container";
 import { Reveal } from "@/components/shared/Reveal";
-import { PromoDate } from "@/components/promo/PromoDate";
+import { ChristmasTree } from "@/components/promo/ChristmasTree";
 import { PROMO, promoPhase, promoRemaining, promoVisible } from "@/lib/promo";
 
 /**
@@ -11,7 +11,7 @@ import { PROMO, promoPhase, promoRemaining, promoVisible } from "@/lib/promo";
  *
  * Drawn as editorial layout rather than assembled from the usual landing
  * page parts. The first version of this used a dot-in-a-pill kicker, ticked
- * circles for the service list and four identical boxes for the clock -
+ * circles for the service list and four identical boxes for the clock,
  * three patterns that appear on every generated template, which is exactly
  * why they read as generated. They are gone:
  *
@@ -19,13 +19,18 @@ import { PROMO, promoPhase, promoRemaining, promoVisible } from "@/lib/promo";
  *   services   an indexed list on hairline rules, numbers set in the accent
  *   clock      one baseline of tabular numerals, split by thin rules
  *
+ * The two columns are one instrument, not a picture beside some copy: the
+ * indexed list on the left and the ornaments on the tree share a single
+ * selection, so pointing at either end lights up both. That is the whole
+ * reason the tree earns its place. A decorative tree would just be a tree.
+ *
  * Nothing here is centred for the sake of it and nothing is evenly spaced.
- * The weight sits left, the date carries the right, and the two are tied
+ * The weight sits left, the tree carries the right, and the two are tied
  * together by the rules that run across both.
  *
  * Renders nothing outside the campaign window. See lib/promo.ts.
  */
-export function BlackFridayPromo() {
+export function ChristmasPromo() {
   // Whether the band shows, and in which phase, is decided at render time,
   // on the server too. Both only change at a couple of instants a year, so the
   // server and the browser agree. It used to render nothing until mounted and
@@ -34,6 +39,11 @@ export function BlackFridayPromo() {
   // waits for the browser (its digits differ second to second between server
   // and client), and it holds its exact size until then.
   const [now, setNow] = useState<number | null>(null);
+
+  // The star is the opening state, so the tree's caption is never empty and
+  // the first thing anyone reads is the scope of the offer rather than one
+  // service out of four.
+  const [active, setActive] = useState<string>("star");
 
   useEffect(() => {
     setNow(Date.now());
@@ -50,12 +60,18 @@ export function BlackFridayPromo() {
   return (
     <section
       aria-labelledby="promo-heading"
-      className="promo-band relative overflow-hidden py-20 sm:py-28"
+      className="promo-band relative overflow-hidden py-16 sm:py-20"
     >
+      <div className="promo-band-vignette pointer-events-none absolute inset-0" />
       <div className="promo-band-grain pointer-events-none absolute inset-0" />
 
-      <Container className="relative grid items-center gap-16 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
-        <div className="min-w-0">
+      {/* Three blocks, not two columns, so the order can differ by width.
+          On a desktop the copy stacks down the left (rows 1 and 2) with the
+          tree beside it; on a phone the tree slots between the pitch and the
+          list, because stacked in source order it landed below the CTA and
+          most of the people it was built for would never scroll to it. */}
+      <Container className="relative grid gap-y-10 lg:grid-cols-2 lg:grid-rows-[1fr_auto_auto_1fr] lg:gap-x-12 lg:gap-y-0">
+        <div className="min-w-0 lg:col-start-1 lg:row-start-2">
           <Reveal>
             {/* Kicker: a rule and letterspaced caps. No pill, no dot. */}
             <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] font-bold tracking-[0.2em] text-[#e0555a] uppercase sm:tracking-[0.3em]">
@@ -71,15 +87,15 @@ export function BlackFridayPromo() {
               id="promo-heading"
               className="font-display mt-6 text-[clamp(1.9rem,4.6vw,3rem)] leading-[0.92] font-extrabold tracking-[-0.035em] text-white"
             >
-              Black <span className="promo-friday">Friday</span>
+              {PROMO.headline} <span className="promo-christmas">{PROMO.headlineAccent}</span>
             </h2>
           </Reveal>
 
           <Reveal delay={0.08}>
             <p className="font-display mt-6 text-[clamp(1.15rem,2.6vw,1.65rem)] leading-[1.25] font-bold tracking-tight text-balance text-white">
-              Every service. One week.{" "}
+              {PROMO.promise}{" "}
               <span className="relative inline-block text-[#e0555a]">
-                Once a year.
+                {PROMO.promiseAccent}
                 {/* Hand-drawn underline rather than a border: it tapers and
                     sits slightly off the baseline, the way a drawn mark
                     would. */}
@@ -106,25 +122,43 @@ export function BlackFridayPromo() {
               {live ? PROMO.liveBody : PROMO.teaserBody}
             </p>
           </Reveal>
+        </div>
 
+        <Reveal
+          delay={0.12}
+          className="w-full min-w-0 lg:col-start-2 lg:row-span-4 lg:row-start-1 lg:self-center"
+        >
+          <ChristmasTree active={active} onPick={setActive} />
+        </Reveal>
+
+        <div className="min-w-0 lg:col-start-1 lg:row-start-3">
           <Reveal delay={0.14}>
-            {/* Indexed list on rules. Reads as a contents page, not a feature
-                grid with ticks. */}
-            <ul className="mt-10 border-t border-white/10">
+            {/* Indexed list on rules, reading as a contents page rather than a
+                feature grid with ticks, and wired to the tree: each row is the
+                same control as its ornament. Pointing at a row lights the
+                bauble; pointing at the bauble lights the row. */}
+            <ul className="promo-list border-t border-white/10 lg:mt-10">
               {PROMO.services.map((s, i) => (
-                <li
-                  key={s.name}
-                  className="flex items-baseline gap-5 border-b border-white/10 py-3.5"
-                >
-                  <span className="font-display w-6 shrink-0 text-xs font-bold text-[#e0555a]/80 tabular-nums">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span className="font-display min-w-0 flex-1 text-[15px] font-bold tracking-tight text-white">
-                    {s.name}
-                  </span>
-                  <span className="hidden text-right text-xs text-white/45 sm:block">
-                    {s.detail}
-                  </span>
+                <li key={s.id} className="border-b border-white/10">
+                  <button
+                    type="button"
+                    aria-pressed={active === s.id}
+                    data-on={active === s.id ? "" : undefined}
+                    onClick={() => setActive(s.id)}
+                    onPointerEnter={() => setActive(s.id)}
+                    onFocus={() => setActive(s.id)}
+                    className="promo-list-row flex w-full items-baseline gap-5 py-3.5 text-left"
+                  >
+                    <span className="promo-list-index font-display w-6 shrink-0 text-xs font-bold tabular-nums">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span className="font-display promo-list-name min-w-0 flex-1 text-[15px] font-bold tracking-tight">
+                      {s.name}
+                    </span>
+                    <span className="promo-list-detail hidden text-right text-xs sm:block">
+                      {s.detail}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -147,10 +181,6 @@ export function BlackFridayPromo() {
             </div>
           </Reveal>
         </div>
-
-        <Reveal delay={0.12} className="w-full">
-          <PromoDate day="27" month="November" range={PROMO.windowLabel} wordmark="Black Friday" />
-        </Reveal>
       </Container>
     </section>
   );
