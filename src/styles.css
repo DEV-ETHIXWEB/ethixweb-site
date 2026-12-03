@@ -254,11 +254,27 @@
 html {
   background: var(--background);
   color-scheme: light;
-  scroll-behavior: smooth;
   overflow-x: hidden;
   width: 100%;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+/* Native smooth scrolling only where Lenis is NOT driving the page: touch
+ * devices and anyone who prefers reduced motion. Lenis adds .lenis to <html>
+ * for the life of its instance, so this turns itself off exactly when it has to.
+ *
+ * It must not apply while Lenis is live. Lenis writes scrollTop every frame;
+ * with native smooth scrolling on, the browser eases toward each of those
+ * values instead of applying them, so the page gets smoothing on top of
+ * smoothing. Measured: a single wheel notch took 832ms to settle and a fast
+ * burst ran ~2s behind the input, with the page still gliding long after the
+ * wheel stopped. It also made scrollTo() ignore its instant behaviour.
+ *
+ * Lenis used to ship `scroll-behavior: auto` in its own stylesheet, which is
+ * why this went unnoticed; 1.3.x dropped it, so the override has to live here. */
+html:not(.lenis) {
+  scroll-behavior: smooth;
 }
 html::-webkit-scrollbar {
   display: none;
