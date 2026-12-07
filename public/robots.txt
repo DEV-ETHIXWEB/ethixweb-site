@@ -12,5 +12,6 @@ Disallow: /admin/
 Disallow: /assessment/
 Disallow: /careers/
 Disallow: /not-hiring
+Disallow: /pitch/
 
 Sitemap: https://www.ethixweb.com/sitemap_index.xml
