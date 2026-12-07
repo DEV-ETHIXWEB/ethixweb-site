@@ -1,4 +1,5 @@
 import type { Post } from "@/data/posts/types";
+import pageZero from "@/data/posts/local-seo-contractors-page-zero";
 import plumbing11pm from "@/data/posts/plumbing-website-design-11pm-test";
 import fishingGuide from "@/data/posts/fishing-guide-website-design-catching-chrome";
 import websiteSecurity from "@/data/posts/website-security-small-business";
@@ -25,6 +26,7 @@ export type { Post, PostBlock, PostImage } from "@/data/posts/types";
 // here; /blog, /blog/$slug and the sitemap (scripts/generate-sitemap.mjs
 // reads this folder) pick it up.
 export const POSTS: Post[] = [
+  pageZero,
   plumbing11pm,
   fishingGuide,
   websiteSecurity,
