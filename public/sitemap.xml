@@ -20,7 +20,7 @@
   </url>
   <url>
     <loc>https://www.ethixweb.com/blog</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-09</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -309,6 +309,12 @@
   <url>
     <loc>https://www.ethixweb.com/blog/missed-calls-ai-receptionist</loc>
     <lastmod>2026-11-07</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.ethixweb.com/blog/nextdoor-for-contractors</loc>
+    <lastmod>2026-12-09</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>

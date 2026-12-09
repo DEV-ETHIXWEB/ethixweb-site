@@ -1,4 +1,5 @@
 import type { Post } from "@/data/posts/types";
+import nextdoor from "@/data/posts/nextdoor-for-contractors";
 import gbpSuspended from "@/data/posts/google-business-profile-suspended";
 import charterBookings from "@/data/posts/charter-fishing-direct-bookings";
 import hvacBlog from "@/data/posts/does-an-hvac-company-need-a-blog";
@@ -29,6 +30,7 @@ export type { Post, PostBlock, PostImage } from "@/data/posts/types";
 // here; /blog, /blog/$slug and the sitemap (scripts/generate-sitemap.mjs
 // reads this folder) pick it up.
 export const POSTS: Post[] = [
+  nextdoor,
   gbpSuspended,
   charterBookings,
   hvacBlog,
