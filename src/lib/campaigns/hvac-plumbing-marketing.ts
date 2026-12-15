@@ -27,7 +27,7 @@ const CANONICAL_PATH = "/hvac-plumbing-marketing";
 // agency, website design, and Google Ads/LSA intent for plumbing and HVAC
 // businesses on one page instead of four separate landing pages, per the
 // campaign plan. Case study material (All Phase Plumbing, Gary's
-// Pipelining), the Trustpilot rating, and the "since 2020" founding date are
+// Pipelining) and the "since 2020" founding date are
 // all pulled from what's already live and verified elsewhere on the site -
 // nothing here is a new/invented number.
 export const hvacPlumbingMarketing: CampaignConfig = {

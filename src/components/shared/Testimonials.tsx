@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useReducedMotion } from "framer-motion";
-import { Star, ExternalLink } from "lucide-react";
+import { Quote, ExternalLink } from "lucide-react";
 import { Reveal } from "@/components/shared/Reveal";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { Container } from "@/components/shared/Container";
@@ -11,30 +11,32 @@ import { trackWebSpotlight } from "@/lib/web-spotlight";
 const BRAND_DARK = "#ffffff";
 const BRAND_LIGHT = "#c0272d";
 
-// Pulled from https://www.trustpilot.com/review/ethixweb.com - every entry is
-// the reviewer's own wording, newest first. Keep this list in sync with the
-// public profile; do not paraphrase or invent entries.
+// Client testimonials in the clients' own words, newest first. Do not
+// paraphrase or invent entries.
+//
+// Trustpilot brand rules: these are shown as plain testimonials. Do NOT add
+// the Trustpilot name or logo, a TrustScore, a star rating or a review count
+// next to them, and do not hand-build anything that looks like a TrustBox.
+// Trustpilot only allows its rating and reviews to be shown through official
+// TrustBox widgets included in a paid plan ("Share & promote" in the
+// Trustpilot Business app). A plain text link to our public profile is fine.
 const REVIEWS = [
   {
-    stars: 5,
     text: "I have been contacted by many people/companies that want to build a website for my business, but I'm always skeptical about it. I decided to give Ethixweb that chance and they have proven themselves! I have been with them 2 years and within that first year my business had doubled. The second year my business had doubled again. My website is easy to follow, has everything on it I asked for, it loads fast and it's easy to maintain. The folks at Ethixweb are very professional, schedule meetings via video when I need something fixed and are on top of it. My computer skills are absolute garbage, so I am very lucky to have Ethixweb a part of my business!",
     author: "Ryan Taylor",
     date: "October 2026",
   },
   {
-    stars: 5,
     text: "I had Ethixweb.com create me a website not only did they do it extremely professional, but they did it extremely fast and it came out fabulous they are very professional and they communicate great. I would highly recommend this company to create your next website. They are exceptional.",
     author: "Clinton Mcculloch",
     date: "October 2026",
   },
   {
-    stars: 5,
     text: "Amar is very thorough and quick to make changes on our website. Over the years that has been my biggest issue with web designers. Small changes can take way too long. Thankfully that is not the case here. Good service! Very happy customer!!",
     author: "Leslie Whitehurst-Manners",
     date: "April 2026",
   },
   {
-    stars: 5,
     text: "Ethixweb did an incredible job on our business website. It is very sharp, modern looking and has all the extra bells and whistles we need. The team was easy to work with, great communication and done in efficient time. They provided all details from start to finish and gave details to us moving forward with our website. I'd highly recommend them!!",
     author: "Kayla Kjl",
     date: "March 2025",
@@ -44,34 +46,6 @@ const REVIEWS = [
 // Reviews run from 40 to 110 words. Every card is the same size regardless,
 // so a long one is clamped and offers "Read more" rather than towering over
 // the rest of the carousel.
-
-function StarRow({
-  count,
-  brand,
-  total = count,
-  className = "h-4 w-4",
-}: {
-  count: number;
-  brand: string;
-  total?: number;
-  className?: string;
-}) {
-  return (
-    <div className="flex gap-1" role="img" aria-label={`${count} out of ${total} stars`}>
-      {Array.from({ length: total }).map((_, i) => {
-        const color = i < count ? brand : "#6b7280";
-        return (
-          <Star key={i} aria-hidden="true" className={className} style={{ fill: color, color }} />
-        );
-      })}
-    </div>
-  );
-}
-
-function TrustpilotLogo({ size = "sm" }: { size?: "sm" | "lg" }) {
-  const label = size === "lg" ? "text-3xl" : "text-xs";
-  return <span className={`${label} font-bold tracking-tight text-foreground`}>Trustpilot</span>;
-}
 
 function ReviewCard({
   review,
@@ -115,7 +89,7 @@ function ReviewCard({
       />
       <WebSpotlight />
 
-      <StarRow count={review.stars} brand={brand} />
+      <Quote aria-hidden="true" className="h-6 w-6" style={{ color: brand }} />
 
       <p
         ref={textRef}
@@ -143,10 +117,9 @@ function ReviewCard({
         <div>
           <p className="text-sm font-bold text-foreground">{review.author}</p>
           <p className="mt-0.5 text-[11px] uppercase tracking-widest text-muted-foreground/60">
-            Verified Client · {review.date}
+            Client · {review.date}
           </p>
         </div>
-        <TrustpilotLogo />
       </div>
     </motion.div>
   );
@@ -303,17 +276,13 @@ export function Testimonials() {
 
             <div className="premium-card relative w-full max-w-sm shrink-0 overflow-visible rounded-3xl px-8 pb-4.5 pt-18.5 text-center sm:px-10 sm:pt-22.5 lg:max-w-sm lg:min-w-90 lg:pt-22.5">
               <div className="relative -top-10 -mt-2.5 flex justify-center">
-                <TrustpilotLogo size="lg" />
+                <Quote aria-hidden="true" className="h-12 w-12" style={{ color: brand }} />
               </div>
-              <div className="mt-1 flex items-end justify-center gap-3">
-                <span className="text-8xl font-extrabold leading-none text-foreground">4.0</span>
-                <span className="mb-3 text-2xl font-bold text-muted-foreground">/5</span>
-              </div>
-              <div className="mt-2 flex justify-center">
-                <StarRow count={4} total={5} brand={brand} className="h-7 w-7 sm:h-8 sm:w-8" />
-              </div>
-              <p className="mt-1 text-xs font-bold uppercase tracking-[0.22em] text-muted-foreground/70">
-                Trustpilot Rating
+              <p className="-mt-4 text-3xl font-extrabold leading-tight text-foreground">
+                In their words
+              </p>
+              <p className="mt-2 text-xs font-bold uppercase tracking-[0.22em] text-muted-foreground/70">
+                Owners we build for
               </p>
               <div className="mt-2 border-y border-border py-2">
                 <p className="text-3xl font-extrabold text-foreground">24/7</p>
@@ -331,7 +300,7 @@ export function Testimonials() {
                 rel="noopener noreferrer"
                 className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-brand px-8 py-3 text-base font-bold text-primary-foreground shadow-glow transition hover:scale-[1.02]"
               >
-                Read reviews
+                See our reviews on Trustpilot
                 <ExternalLink className="h-5 w-5" />
               </a>
             </div>
@@ -354,7 +323,7 @@ export function Testimonials() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/40 px-6 py-2.5 text-sm font-bold text-foreground transition hover:bg-muted"
             >
-              Read more reviews on Trustpilot
+              Read all our reviews on Trustpilot
               <ExternalLink className="h-4 w-4" />
             </a>
           </div>

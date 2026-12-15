@@ -173,7 +173,7 @@ const SITE_FACTS: KnowledgeDoc[] = [
   {
     id: "reviews",
     title: "Reviews and reputation",
-    text: "Ethixweb holds a 4.0 rating on Trustpilot. That score is weighted by Trustpilot's own model, which accounts for review age and volume, so it is not the plain average of the individual reviews shown on the site.",
+    text: "Ethixweb's client reviews are on its public Trustpilot profile at https://www.trustpilot.com/review/ethixweb.com, and testimonials from clients appear on the home page. Point people to that profile to read the current reviews.",
     aliases: "reviews rating ratings trustpilot reputation testimonials stars feedback",
   },
   {
@@ -240,7 +240,7 @@ const ANSWERS: Record<string, string> = {
     "We are based in Washington and work with home service contractors across the United States. Around Puget Sound we have local pages for Seattle, SeaTac, Tukwila, Kent, Renton, Bellevue, Tacoma, Federal Way and Auburn, all listed at /locations, and two of our clients are plumbing and sewer companies in Tukwila. Outside Washington, everything works the same way, so location is never a blocker.",
   tech: "We build for speed and reliability: fast static sites where a content system is not needed, headless setups when you need flexibility, accessibility built in from the start, and strong Core Web Vitals scores. Your site is not locked to one host, and after launch we handle updates, monitoring and security patches.",
   reviews:
-    "Ethixweb has a 4.0 rating on Trustpilot. Trustpilot weights that score itself, based on how recent the reviews are and how many there are, so it is not a simple average of the reviews shown on our site.",
+    "You can read what our clients say on our Trustpilot profile at https://www.trustpilot.com/review/ethixweb.com, and there are client testimonials on our home page.",
   careers:
     "We are not hiring right now and have no open positions at the moment. New roles will be posted on the careers page when they open, so please check back in the future.",
   policies:

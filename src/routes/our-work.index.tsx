@@ -258,7 +258,7 @@ function Portfolio() {
         </div>
       </section>
 
-      {/* ── What clients say - real Trustpilot reviews, shared with home ──── */}
+      {/* ── What clients say - real client testimonials, shared with home ──── */}
       <Testimonials />
 
       {/* ── Final CTA ────────────────────────────────────────────────────────

@@ -1898,7 +1898,7 @@ html.dark {
   border-top-color: rgba(0, 0, 0, 0.06) !important;
 }
 
-/* Trustpilot star boxes */
+/* Star boxes */
 .light .trust-star-box {
   background: var(--primary) !important;
   opacity: 0.85;

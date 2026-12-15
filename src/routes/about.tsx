@@ -114,7 +114,7 @@ const STATS = [
   { value: "2-4 wks", label: "Typical time to launch" },
   { value: "100%", label: "Senior led delivery" },
   { value: "24/7", label: "Global availability" },
-  { value: "4.0", label: "Avg. client rating" },
+  { value: "Since 2020", label: "Building for local businesses" },
 ];
 
 const COMPARISON = [
@@ -528,8 +528,9 @@ function About() {
                     </div>
                   ))}
                 </div>
-                {/* Real client words instead of a stock photo - quote from the
-                    Trustpilot set used in the Testimonials component. */}
+                {/* Real client words instead of a stock photo - same set as the
+                    Testimonials component. No rating or score here: see the
+                    Trustpilot note in Testimonials.tsx. */}
                 <div className="relative hidden w-full lg:block">
                   <div className="absolute -inset-6 rounded-full bg-primary/20 blur-[80px]" />
                   <div className="relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#3a0b0d_0%,#1c0607_55%,#120405_100%)] p-8 ring-1 ring-white/10 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.65)]">
@@ -539,19 +540,15 @@ function About() {
                     >
                       &rdquo;
                     </span>
-                    <p className="relative flex items-baseline gap-2 font-display text-white">
-                      <span className="text-6xl font-extrabold leading-none">4.0</span>
-                      <span className="text-3xl leading-none text-[#f2545b]">★</span>
-                    </p>
-                    <p className="relative mt-3 text-xs font-semibold uppercase tracking-widest text-white/55">
-                      Avg. client rating
+                    <p className="relative font-display text-4xl font-extrabold leading-none text-white">
+                      In their words
                     </p>
                     <p className="relative mt-6 border-t border-white/10 pt-6 text-base leading-relaxed text-white/85">
                       &ldquo;The team was easy to work with, great communication and done in
                       efficient time.&rdquo;
                     </p>
                     <p className="relative mt-4 text-xs font-semibold uppercase tracking-widest text-[#f2545b]">
-                      Kayla Kjl - verified client
+                      Kayla Kjl - client
                     </p>
                   </div>
                 </div>
