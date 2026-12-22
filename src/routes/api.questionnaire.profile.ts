@@ -14,7 +14,7 @@ import { TOKEN_SCHEMA, effectiveStatus, validateProfile } from "@/lib/questionna
 
 const bodySchema = z.object({
   token: TOKEN_SCHEMA,
-  profile: z.record(z.unknown()),
+  profile: z.record(z.string(), z.unknown()),
 });
 
 export const Route = createFileRoute("/api/questionnaire/profile")({

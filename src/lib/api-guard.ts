@@ -1,4 +1,4 @@
-import { checkRateLimitDurable } from "@/lib/rate-limit";
+import { checkRateLimitDurable, clientIp } from "@/lib/rate-limit";
 import { isSameOriginRequest } from "@/lib/origin-check";
 
 /**
@@ -23,6 +23,9 @@ export async function guardRequest(
   return null;
 }
 
+/** How many candidates' worth of traffic one IP may send to a token route. */
+const TOKEN_ROUTE_IP_MULTIPLIER = 25;
+
 /**
  * Same as guardRequest, but the rate-limit bucket is the candidate's own
  * assessment token rather than their IP.
@@ -37,6 +40,11 @@ export async function guardRequest(
  *
  * Callers must still check the origin first - this only replaces the
  * rate-limit half of guardRequest.
+ *
+ * A caller can mint a fresh random token per request, which would get a fresh
+ * bucket every time, so there is also a per-IP ceiling. It is set at
+ * TOKEN_ROUTE_IP_MULTIPLIER times the per-token limit, so a whole cohort on
+ * one shared network still fits under it while token spraying does not.
  */
 export async function guardRequestByToken(
   request: Request,
@@ -48,6 +56,15 @@ export async function guardRequestByToken(
 ): Promise<Response | null> {
   if (!isSameOriginRequest(request)) {
     return Response.json({ ok: false, error: "Invalid request origin" }, { status: 403 });
+  }
+  if (
+    !(await checkRateLimitDurable(
+      `${bucket}-ip:${clientIp(request)}`,
+      limit * TOKEN_ROUTE_IP_MULTIPLIER,
+      windowMs,
+    ))
+  ) {
+    return Response.json({ ok: false, error: rateLimitMessage }, { status: 429 });
   }
   // The token is a 64-hex secret; keep only a short prefix so it is never
   // written whole into rate-limit storage or logs.

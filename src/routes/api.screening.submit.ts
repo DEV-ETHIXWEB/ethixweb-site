@@ -11,13 +11,17 @@ import { escapeHtml, emailRow, emailShell, emailButton, FROM_EMAIL, APP_URL } fr
 import { guardRequest } from "@/lib/api-guard";
 
 const bodySchema = z.object({
-  testId: z.string().min(1),
-  answers: z.array(
-    z.object({
-      questionId: z.string().min(1),
-      answer: z.string().max(8000),
-    }),
-  ),
+  testId: z.string().min(1).max(64),
+  // Tests have 4 questions (rubrics.ts questionCount); 20 leaves headroom for
+  // a larger questionCount without letting a caller post an unbounded list.
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().min(1).max(100),
+        answer: z.string().max(8000),
+      }),
+    )
+    .max(20),
   // .catch(0) rather than .optional().default(0): these are informational
   // proctoring counters, not security- or scoring-critical, so a malformed
   // value from a client-side bug should fall back to 0, not fail the whole
@@ -46,7 +50,7 @@ export const Route = createFileRoute("/api/screening/submit")({
             { status: 400 },
           );
         }
-        const { testId, answers, tabSwitchCount, blurCount } = parsed.data;
+        const { testId, tabSwitchCount, blurCount } = parsed.data;
 
         const supabase = getSupabase();
         const { data: test, error: fetchError } = await supabase
@@ -68,6 +72,14 @@ export const Route = createFileRoute("/api/screening/submit")({
           await supabase.from("screening_tests").update({ status: "expired" }).eq("id", testId);
           return Response.json({ ok: false, error: "This test has expired" }, { status: 410 });
         }
+
+        // Keep one answer per real question of this test, so nothing else is
+        // stored or sent for scoring.
+        const questionIds = new Set(test.questions.map((q) => q.id));
+        const seen = new Set<string>();
+        const answers = parsed.data.answers.filter(
+          (a) => questionIds.has(a.questionId) && !seen.has(a.questionId) && seen.add(a.questionId),
+        );
 
         const config = getScreeningConfig(test.role_id);
         if (!config) {
