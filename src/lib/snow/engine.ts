@@ -6,8 +6,9 @@
 const FRAME_MS = 1000 / 60;
 const EASY_FRAME_MS = 1000 / 30;
 const STEP = 2; // px between drift columns
-const START_FILL = 0.45;
-const BUILD_S = 55; // time constant of the slow build-up
+const REST_FILL = 0.75; // depth of snow that is only lying there, with nothing falling
+const FILL_S = 18; // roughly how long flakes take to cover a bare edge
+const BUILD_S = 55; // time constant of the thickening where snow already lies
 const SETTLE_S = 9; // how fast a bump sinks back into the drift
 const MELT_AFTER_S = 3;
 const BALL_MIN = 3;
@@ -86,6 +87,114 @@ function drawBall(ctx: CanvasRenderingContext2D, b: Ball, alpha = 1) {
   ctx.restore();
 }
 
+/* ── Building up ────────────────────────────────────────────────────────── */
+
+/** Seconds of snowfall on this page load. */
+let snowed = 0;
+
+/** What a surface tells a flake that is on its way to it. */
+interface Aim {
+  spot: number;
+  amount: number;
+  spread: number;
+}
+
+/** How a run of snow grows: from bare, one landing at a time. */
+class Growth {
+  /** Snow that has landed but is still easing into the drift. */
+  readonly soft: Float32Array;
+  easing = false;
+  private due = Math.random();
+
+  constructor(
+    private readonly run: Run,
+    private readonly full: Float32Array,
+    private readonly seed: number,
+  ) {
+    this.soft = new Float32Array(full.length);
+  }
+
+  fill() {
+    let sum = 0;
+    let full = 0;
+    for (let i = this.run.a; i <= this.run.b; i++) {
+      sum += Math.min(this.run.h[i], this.full[i]);
+      full += this.full[i];
+    }
+    return full > 0 ? sum / full : 1;
+  }
+
+  /** Where the next flake should land, once one is due. */
+  next(dt: number): Aim | null {
+    const { a, b, h } = this.run;
+    const fill = this.fill();
+    if (b - a < 3 || fill > 0.9) return null;
+    const rate = clamp(((b - a) * STEP) / 85, 0.6, 7);
+    this.due += dt * rate * (1 - fill * 0.6);
+    if (this.due < 1) return null;
+    this.due = Math.random() * 0.5;
+    // Wherever is barest of a few tries, so it covers evenly but not in order.
+    let spot = a;
+    let barest = Infinity;
+    let area = 0;
+    for (let k = 0; k < 3; k++) {
+      const i = Math.round(rand(a + 1, b - 1));
+      const cover = (h[i] + this.soft[i]) / (this.full[i] || 1);
+      if (cover < barest) [spot, barest] = [i, cover];
+    }
+    for (let i = a; i <= b; i++) area += this.full[i] * STEP;
+    const each = (area / (rate * FILL_S)) * 0.75 * rand(0.7, 1.4);
+    const spread = clamp(Math.sqrt(each) * 1.4, 4, 20);
+    return { spot, spread, amount: each / (spread * 2.5) };
+  }
+
+  add(x: number, amount: number, spread: number) {
+    const { a, b, h } = this.run;
+    const to = Math.min(b, Math.ceil((x + spread * 3) / STEP));
+    for (let i = Math.max(a, Math.floor((x - spread * 3) / STEP)); i <= to; i++) {
+      const d = (i * STEP - x) / spread;
+      const room = this.full[i] * 1.35 - h[i] - this.soft[i];
+      if (room > 0) this.soft[i] += Math.min(room, amount * Math.exp((-d * d) / 2));
+    }
+    this.easing = true;
+  }
+
+  /** Snow falls out of sight too: a thin, patchy cover for later. */
+  unseen() {
+    const level = 0.3 * (1 - Math.exp(-snowed / 25));
+    this.atLeast((i) => level * 1.8 * noise((i * STEP) / 26, this.seed + 53));
+  }
+
+  atLeast(level: (i: number) => number) {
+    const { a, b, h } = this.run;
+    for (let i = a; i <= b; i++) h[i] = Math.max(h[i], this.full[i] * level(i));
+  }
+
+  step(dt: number) {
+    const { a, b, h } = this.run;
+    const { full, soft } = this;
+    const build = 1 - Math.exp(-dt / BUILD_S);
+    const settle = 1 - Math.exp(-dt / SETTLE_S);
+    const ease = 1 - Math.exp(-dt * 5);
+    let left = 0;
+    let previous = h[a];
+    for (let i = a; i <= b; i++) {
+      const now = h[i];
+      const gap = full[i] - now;
+      // Thickens only where snow already lies; bare edge waits for a flake.
+      const grow = gap > 0 ? gap * build * clamp((now / (full[i] || 1)) * 3, 0, 1) : gap * settle;
+      // Loose snow slumps: soften anything steeper than its neighbours.
+      const slump = i > a && i < b ? (previous + h[i + 1] - 2 * now) * Math.min(0.2, dt * 0.9) : 0;
+      previous = now;
+      const landed = soft[i] * ease;
+      soft[i] -= landed;
+      left = Math.max(left, soft[i]);
+      h[i] = Math.max(0, now + grow + slump + landed);
+    }
+    this.easing = left > 0.02;
+  }
+}
+
 /* ── Painting a drift, shared by cards, buttons and the Christmas tree ──── */
 
 interface Run {
@@ -98,7 +207,19 @@ interface Run {
   h: Float32Array;
 }
 
+/** Paints every stretch that has snow on it, leaving bare edge bare. */
 function paintDrift(ctx: CanvasRenderingContext2D, run: Run, depth: number, light: boolean) {
+  const { a, b, h } = run;
+  for (let i = a; i <= b; i++) {
+    if (h[i] < 0.12) continue;
+    let j = i;
+    while (j < b && h[j + 1] >= 0.12) j++;
+    if (j - i >= 2) paintStretch(ctx, { ...run, a: i, b: j }, depth, light);
+    i = j;
+  }
+}
+
+function paintStretch(ctx: CanvasRenderingContext2D, run: Run, depth: number, light: boolean) {
   const { a, b, edge, lip, h } = run;
   const top = (i: number) => edge[i] - h[i];
   const hang = (i: number) => edge[i] + lip[i] * clamp((h[i] / depth) * 1.5, 0, 1);
@@ -227,6 +348,9 @@ class Cap {
   private full = new Float32Array(0); // settled depth
   lip = new Float32Array(0); // how far the snow hangs over the edge
   h = new Float32Array(0); // current depth
+  private growth = new Growth(this, this.full, 0);
+  /** Whether it has been on screen; until then it is snowed on out of sight. */
+  private met = false;
 
   private ball: CapBall | null = null;
   private clumps: Clump[] = [];
@@ -330,8 +454,9 @@ class Cap {
       this.full[i] = depth * taper * wave * Math.pow(1 + slope * slope, -0.2);
       this.lip[i] =
         (depth / 11) * taper * (0.9 + 3.1 * Math.pow(noise(x / 17, this.seed + 19), 1.6));
-      this.h[i] = this.full[i] * (oldFill ?? START_FILL);
+      this.h[i] = this.full[i] * (oldFill ?? 0);
     }
+    this.growth = new Growth(this, this.full, this.seed);
 
     // Buttons need room below for the snow that is shaken off; cards only
     // need their top edge.
@@ -443,8 +568,34 @@ class Cap {
   catches(x: number, before: number, after: number, amount: number, spread: number) {
     const surface = this.surfaceAt(x);
     if (surface === null || before > surface + 1 || after < surface) return false;
-    this.land(x, amount, spread);
+    this.growth.add(this.toLocalX(x), amount, spread);
     return true;
+  }
+
+  private get onScreen() {
+    const { left, top, scale } = this.rect;
+    return (
+      this.visible &&
+      top > -10 &&
+      top < innerHeight &&
+      left < innerWidth &&
+      left + this.w * scale > 0 &&
+      this.root.style.opacity !== "0"
+    );
+  }
+
+  aim(dt: number): Aim | null {
+    return this.onScreen && !this.ball ? this.growth.next(dt) : null;
+  }
+
+  spotAt(i: number) {
+    const { left, top, scale } = this.rect;
+    const at = clamp(i, this.a, Math.max(this.a, this.b));
+    return { x: left + at * STEP * scale, y: top + (this.edge[at] - this.h[at]) * scale };
+  }
+
+  take({ spot, amount, spread }: Aim) {
+    this.growth.add(spot * STEP, amount, spread);
   }
 
   /** A gust lifts a little powder off the top; returns where it left from. */
@@ -454,11 +605,6 @@ class Cap {
     this.pile(i * STEP, -0.5, 4);
     const { left, top, scale } = this.rect;
     return { x: left + i * STEP * scale, y: top + (this.edge[i] - this.h[i]) * scale };
-  }
-
-  /** Snow arriving from above. */
-  land(clientX: number, amount: number, spread: number) {
-    this.pile(this.toLocalX(clientX), amount, spread);
   }
 
   private pile(x: number, amount: number, spread: number) {
@@ -621,6 +767,7 @@ class Cap {
       this.outlineStrip();
     }
     for (let i = this.a; i <= this.b; i++) this.h[i] *= 0.07;
+    this.growth.soft.fill(0);
     this.dirty = true;
   }
 
@@ -652,19 +799,13 @@ class Cap {
       this.clumps = this.clumps.filter((c) => c.y < this.ch - this.padTop);
       this.dirty = true;
     }
-    const build = 1 - Math.exp(-dt / BUILD_S);
-    const settle = 1 - Math.exp(-dt / SETTLE_S);
-    let previous = this.h[this.a];
-    for (let i = this.a + 1; i < this.b; i++) {
-      const h = this.h[i];
-      const gap = this.full[i] - h;
-      // Loose snow slumps: soften anything steeper than its neighbours.
-      const slump = (previous + this.h[i + 1] - 2 * h) * Math.min(0.2, dt * 0.9);
-      previous = h;
-      this.h[i] = Math.max(0, h + gap * (gap > 0 ? build : settle) + slump);
-    }
-    // The build-up is far too slow to need redrawing every frame.
-    if (this.dirty || this.busy || this.sinceDraw > 0.3) this.draw();
+    if (!field.mounted) this.growth.atLeast(() => REST_FILL);
+    else if (this.onScreen) this.met = true;
+    else if (!this.met) this.growth.unseen();
+    this.growth.step(dt);
+    // Landings ease in at 20 a second; the rest is too slow to need even that.
+    const every = this.growth.easing ? 0.05 : 0.3;
+    if (this.dirty || this.busy || this.sinceDraw > every) this.draw();
   }
 
   draw() {
@@ -923,6 +1064,25 @@ const FIRST_CRYSTAL = 3;
 /** Anything snow can settle on. */
 interface Surface {
   catches(x: number, before: number, after: number, amount: number, spread: number): boolean;
+  /** Asks for a flake when one is due, and says where it should land. */
+  aim(dt: number): Aim | null;
+  /** That place on screen now. */
+  spotAt(spot: number): { x: number; y: number };
+  take(aim: Aim): void;
+}
+
+/** A flake on its way to a bare spot. Its place is worked out backwards from
+ * where it will land, so it always arrives, however the card moves. */
+interface Builder {
+  flake: Flake;
+  on: Surface;
+  aim: Aim;
+  /** Seconds until it lands. */
+  left: number;
+  /** Sideways lean of its path, from the wind when it set out. */
+  lean: number;
+  /** Height of its landing place last frame. */
+  at: number;
 }
 
 const LANDING: Record<Kind, [amount: number, spread: number]> = {
@@ -943,6 +1103,7 @@ class Field {
   private balls: FallingBall[] = [];
   /** Powder in the air from the last gust. */
   private powder: Flake[] = [];
+  private builders: Builder[] = [];
   readonly wind = new Wind();
   private sprites: HTMLCanvasElement[] = [];
   private spritesLight: boolean | null = null;
@@ -961,6 +1122,7 @@ class Field {
     this.resize?.disconnect();
     this.canvas = this.ctx = null;
     this.balls = [];
+    this.builders = [];
   }
 
   get mounted() {
@@ -1041,6 +1203,51 @@ class Field {
     };
   }
 
+  /** Sends flakes to wherever snow is still building. */
+  private build(dt: number, surfaces: Surface[]) {
+    const most = this.w < 640 ? 30 : 80;
+    for (const on of surfaces) {
+      if (this.builders.length >= most) break;
+      const aim = on.aim(dt);
+      if (!aim) continue;
+      const flake = this.makeFlake(false);
+      flake.speed = rand(48, 84);
+      flake.shown = 0;
+      flake.sway = Math.min(flake.sway, 9);
+      flake.size = Math.min(flake.size, 11);
+      this.builders.push({
+        flake,
+        on,
+        aim,
+        left: rand(90, 210) / flake.speed,
+        lean: clamp(this.wind.now * 0.5, -60, 60) + rand(-9, 9),
+        at: on.spotAt(aim.spot).y,
+      });
+    }
+    this.builders = this.builders.filter((b) => {
+      const { flake: f } = b;
+      const { x, y } = b.on.spotAt(b.aim.spot);
+      b.left -= dt;
+      f.phase += f.swayRate * dt;
+      f.angle += f.spin * dt;
+      f.shown = Math.min(1, f.shown + dt / 0.6);
+      if (Math.abs(y - b.at) > 2.5) {
+        // The page is scrolling: let it go rather than drag it along.
+        this.powder.push({ ...f, x: this.flakeX(f), sway: 0, life: 0.8 });
+        return false;
+      }
+      b.at = y;
+      if (b.left <= 0) {
+        b.on.take(b.aim);
+        return false;
+      }
+      // The sway dies away as it comes in to land.
+      f.x = x - b.lean * b.left - Math.sin(f.phase) * f.sway * (1 - Math.min(1, b.left));
+      f.y = y - f.speed * b.left;
+      return true;
+    });
+  }
+
   /** Fine powder lifted off a drift by a gust. */
   blow(x: number, y: number) {
     if (this.powder.length > 60) return;
@@ -1089,7 +1296,9 @@ class Field {
     // Clear only where something was drawn, not the whole screen.
     for (const f of this.flakes) this.erase(f.px, f.y, f.size);
     for (const f of this.powder) this.erase(f.px, f.y, f.size);
+    for (const { flake: f } of this.builders) this.erase(f.px, f.y, f.size);
     for (const b of this.balls) this.erase(b.x, b.y, b.r * 1.1);
+    this.build(dt, surfaces);
 
     const move = (f: Flake) => {
       f.y += f.speed * (1 + this.wind.gust * 0.35) * dt;
@@ -1142,6 +1351,7 @@ class Field {
 
     for (const f of this.flakes) if (f.wait <= 0) this.paint(ctx, f, f.alpha * f.shown);
     for (const f of this.powder) this.paint(ctx, f, f.alpha * Math.min(1, f.life / 0.5));
+    for (const { flake: f } of this.builders) this.paint(ctx, f, f.alpha * f.shown);
     ctx.globalAlpha = 1;
     for (const b of this.balls) drawBall(ctx, b);
   }
@@ -1180,8 +1390,8 @@ export interface Bough {
 }
 
 interface TreeRun extends Run {
-  full: Float32Array;
   depth: number;
+  growth: Growth;
 }
 
 /** A light covering along the open part of each bough. Flakes settle on it
@@ -1198,6 +1408,9 @@ class Tree implements Surface {
   private rect = { left: 0, top: 0 };
   private sinceDraw = 1;
   private visible = false;
+  private turn = 0;
+  /** Whether it has been on screen (see Cap). */
+  private met = false;
 
   constructor(
     private readonly root: HTMLElement,
@@ -1235,6 +1448,7 @@ class Tree implements Surface {
   private layout() {
     this.w = this.root.offsetWidth;
     this.boxH = this.root.offsetHeight;
+    const had = this.runs.map((run) => run.growth.fill());
     const k = this.w / this.artWidth;
     const n = Math.ceil(this.w / STEP) + 1;
     this.runs = this.boughs.map(({ points, depth: artDepth, bank }, which) => {
@@ -1268,8 +1482,10 @@ class Tree implements Surface {
           ? depth * taper * 0.3
           : depth * taper * (0.15 + 0.55 * noise(x / 9, this.seed + 40 + which * 9));
       }
-      return { a, b, edge, full, lip, depth, h: full.map((v) => v * 0.6) };
+      const run = { a, b, edge, lip, h: new Float32Array(n) };
+      return Object.assign(run, { depth, growth: new Growth(run, full, this.seed + which) });
     });
+    this.runs.forEach(({ growth }, i) => growth.atLeast(() => had[i] ?? 0));
     this.measure();
     this.draw();
   }
@@ -1288,13 +1504,7 @@ class Tree implements Surface {
       if (i < run.a || i > run.b) continue;
       const y = this.rect.top + run.edge[i] - run.h[i];
       if (before > y + 1 || after < y) continue;
-      const reach = Math.ceil((spread * 2) / STEP);
-      for (let j = Math.max(run.a, i - reach); j <= Math.min(run.b, i + reach); j++) {
-        const d = ((j - i) * STEP) / spread;
-        const grown = run.h[j] + amount * 0.8 * Math.exp((-d * d) / 2);
-        run.h[j] = Math.max(run.h[j], Math.min(run.full[j] * 1.3, grown));
-      }
-      this.sinceDraw = 1;
+      run.growth.add(lx, amount * 0.8, spread);
       return true;
     }
     return false;
@@ -1304,20 +1514,44 @@ class Tree implements Surface {
     const run = this.runs[Math.floor(rand(0, this.runs.length))];
     if (!run || run.b <= run.a) return null;
     const i = Math.round(rand(run.a, run.b));
+    if (run.h[i] < 1.5) return null;
     return { x: this.rect.left + i * STEP, y: this.rect.top + run.edge[i] - run.h[i] };
+  }
+
+  /** The boughs take turns; a spot is the bough and the column in one number. */
+  aim(dt: number): Aim | null {
+    if (!this.visible) return null;
+    this.turn = (this.turn + 1) % this.runs.length;
+    const { edge, a, growth } = this.runs[this.turn];
+    const y = this.rect.top + edge[a];
+    if (y < 0 || y > innerHeight) return null;
+    const aim = growth.next(dt * this.runs.length);
+    return aim && { ...aim, spot: this.turn * 10000 + aim.spot };
+  }
+
+  spotAt(spot: number) {
+    const run = this.runs[Math.floor(spot / 10000)];
+    const i = clamp(spot % 10000, run.a, run.b);
+    return { x: this.rect.left + i * STEP, y: this.rect.top + run.edge[i] - run.h[i] };
+  }
+
+  take({ spot, amount, spread }: Aim) {
+    this.runs[Math.floor(spot / 10000)].growth.add((spot % 10000) * STEP, amount, spread);
   }
 
   step(dt: number) {
     this.sinceDraw += dt;
-    const build = 1 - Math.exp(-dt / BUILD_S);
-    const settle = 1 - Math.exp(-dt / SETTLE_S);
-    for (const { a, b, h, full } of this.runs) {
-      for (let i = a; i <= b; i++) {
-        const gap = full[i] - h[i];
-        h[i] += gap * (gap > 0 ? build : settle);
-      }
+    this.met ||= this.visible && this.rect.top < innerHeight && this.rect.top + this.boxH > 0;
+    let easing = false;
+    for (const { growth } of this.runs) {
+      if (!field.mounted) growth.atLeast(() => REST_FILL);
+      else if (!this.met) growth.unseen();
+      growth.step(dt);
+      easing ||= growth.easing;
     }
-    if (this.sinceDraw > 0.3) this.draw();
+    // A large canvas gaining a fraction of a pixel at a time: 12 a second is
+    // as smooth to the eye as 60, and far lighter on a phone.
+    if (this.sinceDraw > (easing ? 0.08 : 0.3)) this.draw();
   }
 
   private draw() {
@@ -1531,6 +1765,7 @@ function frame(now: number) {
   const scrolled = window.scrollY !== scrolledAt;
   scrolledAt = window.scrollY;
   // Cards at rest are checked a few times a second; moving ones every frame.
+  if (field.mounted) snowed += dt;
   cover?.place(tick % 20 === 0);
   const visible: Cap[] = [];
   for (const cap of caps) if (cap.visible) visible.push(cap);
