@@ -2,6 +2,7 @@ import { useRef, type PointerEvent } from "react";
 import { BarChart3, Code2, PenLine, PenTool, type LucideIcon } from "lucide-react";
 import { Container } from "@/components/shared/Container";
 import { Reveal } from "@/components/shared/Reveal";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { EditorialHeader } from "@/components/shared/EditorialHeader";
 
 type Member = {
@@ -106,6 +107,8 @@ function MemberCard({ m, i }: { m: Member; i: number }) {
             <div className="team-card-glow absolute inset-0" />
             <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary-text/70 to-transparent" />
           </div>
+          {/* Behind the portrait, so the person stands in front of the snow. */}
+          <SnowCap outside shake={false} className="z-auto!" />
 
           {/* The portrait sits on the card's back plane and rises out of its
               top edge, so the person reads as standing in front of it. */}
@@ -148,6 +151,8 @@ function CrewCard() {
             <div className="team-card-glow absolute inset-0" />
             <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-primary-text/70 to-transparent" />
           </div>
+          {/* Behind the portrait, so the person stands in front of the snow. */}
+          <SnowCap outside shake={false} className="z-auto!" />
 
           <div className="relative flex h-64 items-center justify-center pt-2 sm:h-56 sm:pt-4">
             <div className="team-halo absolute left-1/2 top-1/2 h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full" aria-hidden="true" />

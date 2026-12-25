@@ -84,6 +84,85 @@ function drawBall(ctx: CanvasRenderingContext2D, b: Ball, alpha = 1) {
   ctx.restore();
 }
 
+/* ── Painting a drift, shared by cards, buttons and the Christmas tree ──── */
+
+interface Run {
+  /** First and last snow-bearing columns. */
+  a: number;
+  b: number;
+  /** y of the surface the snow lies on, how far it hangs over, and its depth. */
+  edge: Float32Array;
+  lip: Float32Array;
+  h: Float32Array;
+}
+
+function paintDrift(ctx: CanvasRenderingContext2D, run: Run, depth: number, light: boolean) {
+  const { a, b, edge, lip, h } = run;
+  const top = (i: number) => edge[i] - h[i];
+  const hang = (i: number) => edge[i] + lip[i] * clamp((h[i] / depth) * 1.5, 0, 1);
+  /** One smooth line through the columns. */
+  const trace = (y: (i: number) => number, reverse = false) => {
+    const count = b - a;
+    const at = (k: number) => (reverse ? b - k : a + k);
+    for (let k = 0; k < count; k++) {
+      const i = at(k);
+      const j = at(k + 1);
+      ctx.quadraticCurveTo(i * STEP, y(i), ((i + j) / 2) * STEP, (y(i) + y(j)) / 2);
+    }
+    ctx.lineTo(at(count) * STEP, y(at(count)));
+  };
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(a * STEP, hang(a));
+    trace(top);
+    ctx.lineTo(b * STEP, hang(b));
+    trace(hang, true);
+    ctx.closePath();
+  };
+
+  // Soft shadow on the face below.
+  ctx.save();
+  ctx.translate(0, 2.6);
+  body();
+  ctx.fillStyle = "rgba(24,36,58,0.12)";
+  ctx.fill();
+  ctx.translate(0, -1.3);
+  body();
+  ctx.fillStyle = "rgba(24,36,58,0.22)";
+  ctx.fill();
+  ctx.restore();
+
+  // Snow, with a cool underside that follows the edge it lies on.
+  ctx.save();
+  body();
+  ctx.fillStyle = "#fbfdff";
+  ctx.fill();
+  ctx.clip();
+  ctx.lineJoin = "round";
+  const shade = light ? "122,148,184" : "140,164,198";
+  for (const [width, alpha] of [
+    [6, 0.1],
+    [3.4, 0.2],
+    [1.5, 0.34],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(b * STEP, hang(b));
+    trace(hang, true);
+    ctx.strokeStyle = `rgba(${shade},${alpha})`;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Thin blue-grey line along the top, so white snow still reads on white.
+  ctx.beginPath();
+  ctx.moveTo(a * STEP, hang(a));
+  trace(top);
+  ctx.strokeStyle = light ? "rgba(112,136,168,0.62)" : "rgba(150,172,202,0.4)";
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+}
+
 /* ── Drifts ─────────────────────────────────────────────────────────────── */
 
 export interface CapOptions {
@@ -98,6 +177,8 @@ export interface CapOptions {
   shake?: boolean;
   /** Px the visible edge sits outside the element's box (a ring, say). */
   outset?: number;
+  /** The element itself, when the drift lives in the page-wide layer. */
+  host?: HTMLElement;
   /** SVG path of the outline, for shapes that are not a rounded box. */
   path?: string;
 }
@@ -138,12 +219,12 @@ class Cap {
   private cw = 0;
   private ch = 0;
   /** First and last snow-bearing columns. */
-  private a = 0;
-  private b = -1;
-  private edge = new Float32Array(0); // y of the element's top edge
+  a = 0;
+  b = -1;
+  edge = new Float32Array(0); // y of the element's top edge
   private full = new Float32Array(0); // settled depth
-  private lip = new Float32Array(0); // how far the snow hangs over the edge
-  private h = new Float32Array(0); // current depth
+  lip = new Float32Array(0); // how far the snow hangs over the edge
+  h = new Float32Array(0); // current depth
 
   private ball: CapBall | null = null;
   private clumps: Clump[] = [];
@@ -158,7 +239,8 @@ class Cap {
 
   constructor(root: HTMLElement, o: CapOptions) {
     this.root = root;
-    this.host = ((o.outside ? root.previousElementSibling : root.parentElement) ??
+    this.host = (o.host ??
+      (o.outside ? root.previousElementSibling : root.parentElement) ??
       root) as HTMLElement;
     this.depth = o.depth ?? 11;
     this.maxBall = o.maxBall ?? 12;
@@ -175,14 +257,21 @@ class Cap {
     this.strip = document.createElement("span");
     this.strip.className = "snow-cap-strip";
     root.append(this.canvas, this.strip);
-    if (!o.outside) {
+    if (!o.outside && !o.host) {
       // An absolute child is placed from inside the border; step back over it.
       const border = parseFloat(getComputedStyle(this.host).borderTopWidth) || 0;
       root.style.inset = `${-(border + this.outset)}px`;
     }
     this.layout();
     this.resize = new ResizeObserver(() => {
-      if (root.offsetWidth !== this.w || root.offsetHeight !== this.boxH) this.layout();
+      const taller = root.offsetHeight !== this.boxH;
+      if (root.offsetWidth === this.w && !taller) return;
+      // A card that only grows downwards (an opening answer) keeps its snow.
+      if (root.offsetWidth === this.w && !this.shakes && this.boxH > 40) {
+        this.boxH = root.offsetHeight;
+        return;
+      }
+      this.layout();
     });
     this.resize.observe(root);
   }
@@ -260,9 +349,10 @@ class Cap {
     this.ball = null;
     this.clumps = [];
     this.outlineStrip();
-    if (this.canvas.width > 1) this.canvas.width = 1;
     this.dirty = true;
     this.measure();
+    // Drawn at once: waiting for the next frame would blink.
+    this.draw();
   }
 
   private averageFill(): number | null {
@@ -347,6 +437,23 @@ class Cap {
     return this.rect.top + (this.edge[i] - this.h[i]) * this.rect.scale;
   }
 
+  /** Takes whatever crossed the surface between two heights. */
+  catches(x: number, before: number, after: number, amount: number, spread: number) {
+    const surface = this.surfaceAt(x);
+    if (surface === null || before > surface + 1 || after < surface) return false;
+    this.land(x, amount, spread);
+    return true;
+  }
+
+  /** A gust lifts a little powder off the top; returns where it left from. */
+  lift(): { x: number; y: number } | null {
+    const i = Math.round(rand(this.a, this.b));
+    if (this.b < this.a || this.h[i] < this.full[i] * 0.35) return null;
+    this.pile(i * STEP, -0.5, 4);
+    const { left, top, scale } = this.rect;
+    return { x: left + i * STEP * scale, y: top + (this.edge[i] - this.h[i]) * scale };
+  }
+
   /** Snow arriving from above. */
   land(clientX: number, amount: number, spread: number) {
     this.pile(this.toLocalX(clientX), amount, spread);
@@ -358,7 +465,11 @@ class Cap {
     for (let i = from; i <= to; i++) {
       const d = (i * STEP - x) / spread;
       const room = this.full[i] * 1.35;
-      this.h[i] = Math.max(this.h[i], Math.min(room, this.h[i] + amount * Math.exp((-d * d) / 2)));
+      const add = amount * Math.exp((-d * d) / 2);
+      this.h[i] =
+        add < 0
+          ? Math.max(0, this.h[i] + add)
+          : Math.max(this.h[i], Math.min(room, this.h[i] + add));
     }
     this.dirty = true;
   }
@@ -521,7 +632,10 @@ class Cap {
       this.canvas.width = 1;
       if (this.ball && !this.pointer) this.dropBall();
       this.clumps = [];
-    } else this.measure();
+      return;
+    }
+    this.measure();
+    this.draw();
   }
 
   step(dt: number) {
@@ -551,19 +665,6 @@ class Cap {
     if (this.dirty || this.busy || this.sinceDraw > 0.3) this.draw();
   }
 
-  /** One smooth line through the columns. */
-  private trace(y: (i: number) => number, reverse = false) {
-    const { ctx } = this;
-    const count = this.b - this.a;
-    const at = (k: number) => (reverse ? this.b - k : this.a + k);
-    for (let k = 0; k < count; k++) {
-      const i = at(k);
-      const j = at(k + 1);
-      ctx.quadraticCurveTo(i * STEP, y(i), ((i + j) / 2) * STEP, (y(i) + y(j)) / 2);
-    }
-    ctx.lineTo(at(count) * STEP, y(at(count)));
-  }
-
   draw() {
     if (!this.visible || this.b - this.a < 3) return;
     const ratio = pixelRatio();
@@ -581,61 +682,7 @@ class Cap {
     ctx.clearRect(0, 0, this.cw, this.ch);
     ctx.translate(this.padX, this.padTop);
 
-    const depth = this.full[(this.a + this.b) >> 1] || 1;
-    const top = (i: number) => this.edge[i] - this.h[i];
-    const hang = (i: number) => this.edge[i] + this.lip[i] * clamp((this.h[i] / depth) * 1.5, 0, 1);
-    const x0 = this.a * STEP;
-    const x1 = this.b * STEP;
-    const body = () => {
-      ctx.beginPath();
-      ctx.moveTo(x0, hang(this.a));
-      this.trace(top);
-      ctx.lineTo(x1, hang(this.b));
-      this.trace(hang, true);
-      ctx.closePath();
-    };
-
-    // Soft shadow on the face of the button or card.
-    ctx.save();
-    ctx.translate(0, 2.6);
-    body();
-    ctx.fillStyle = "rgba(24,36,58,0.12)";
-    ctx.fill();
-    ctx.translate(0, -1.3);
-    body();
-    ctx.fillStyle = "rgba(24,36,58,0.22)";
-    ctx.fill();
-    ctx.restore();
-
-    // Snow, with a cool underside that follows the edge it lies on.
-    ctx.save();
-    body();
-    ctx.fillStyle = "#fbfdff";
-    ctx.fill();
-    ctx.clip();
-    ctx.lineJoin = "round";
-    const shade = light ? "122,148,184" : "140,164,198";
-    for (const [width, alpha] of [
-      [6, 0.1],
-      [3.4, 0.2],
-      [1.5, 0.34],
-    ]) {
-      ctx.beginPath();
-      ctx.moveTo(x1, hang(this.b));
-      this.trace(hang, true);
-      ctx.strokeStyle = `rgba(${shade},${alpha})`;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Thin blue-grey line along the top, so white snow still reads on white.
-    ctx.beginPath();
-    ctx.moveTo(x0, hang(this.a));
-    this.trace(top);
-    ctx.strokeStyle = light ? "rgba(112,136,168,0.62)" : "rgba(150,172,202,0.4)";
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
+    paintDrift(ctx, this, this.full[(this.a + this.b) >> 1] || 1, light);
 
     if (this.ball) {
       const { x, y, r } = this.ball;
@@ -662,8 +709,11 @@ class Cap {
 
 /* ── Falling snow ───────────────────────────────────────────────────────── */
 
+/** What falls. Mostly fine powder; the detailed crystals are the few near ones. */
+type Kind = "dust" | "speck" | "clump" | "crystal";
+
 interface Flake {
-  near: boolean;
+  kind: Kind;
   x: number;
   y: number;
   size: number;
@@ -675,9 +725,53 @@ interface Flake {
   angle: number;
   alpha: number;
   sprite: number;
+  /** How readily the wind carries it: near and light things go furthest. */
+  drift: number;
   /** Seconds until it starts to appear; only the first flakes wait. */
   wait: number;
   shown: number;
+  /** Seconds left, for powder blown off a drift. */
+  life: number;
+  /** Where it was last drawn, to rub it out. */
+  px: number;
+}
+
+/** Wind: a breeze that wanders from side to side, and now and then a gust
+ * from the left or the right that swells and dies away. */
+class Wind {
+  /** px per second for something carried fully; negative blows left. */
+  now = 0;
+  /** 0 calm, 1 at the height of a gust. */
+  gust = 0;
+  private t = rand(0, 100);
+  private next = 3;
+  private at = 0;
+  private length = 0;
+  private push = 0;
+  private side = Math.random() < 0.5 ? -1 : 1;
+
+  step(dt: number) {
+    this.t += dt;
+    this.next -= dt;
+    if (this.next <= 0) {
+      this.length = rand(3.2, 5.5);
+      this.at = 0;
+      // Usually from the other side to last time.
+      if (Math.random() < 0.7) this.side = -this.side;
+      this.push = this.side * rand(110, 210);
+      this.next = this.length + rand(5, 11);
+    }
+    let gust = 0;
+    if (this.at < this.length) {
+      this.at += dt;
+      const p = clamp(this.at / this.length, 0, 1);
+      // Comes up quickly, falls away slowly, never quite steady.
+      gust = Math.sin(Math.PI * Math.pow(p, 0.7)) * (0.86 + 0.14 * Math.sin(this.t * 5));
+    }
+    this.gust = Math.max(0, gust);
+    this.now = Math.sin(this.t * 0.21) * 14 + Math.sin(this.t * 0.083 + 1) * 10;
+    this.now += this.push * this.gust;
+  }
 }
 
 interface FallingBall extends Ball {
@@ -712,23 +806,75 @@ function makeSpeck(light: boolean) {
   });
 }
 
-/** Six arms, each with paired branches; `kind` changes their reach. */
-function makeCrystal(light: boolean, kind: number) {
-  const branches = [
+/** A few flakes stuck together: soft and uneven. */
+function makeClump(light: boolean, kind: number) {
+  const blobs = [
     [
+      [-6, -3, 15],
+      [8, 2, 13],
+      [-1, 9, 10],
+    ],
+    [
+      [-9, 5, 11],
+      [3, -6, 15],
+      [10, 7, 9],
+    ],
+  ][kind];
+  return makeSprite((ctx) => {
+    for (const [grow, colour] of [
+      [4, light ? "rgba(140,163,195,0.5)" : "rgba(170,190,216,0.3)"],
+      [0, "rgba(255,255,255,0.96)"],
+    ] as const) {
+      ctx.fillStyle = colour;
+      ctx.filter = "blur(1.5px)";
+      ctx.beginPath();
+      for (const [x, y, r] of blobs) {
+        ctx.moveTo(x + r + grow, y);
+        ctx.arc(x, y, r + grow, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+  });
+}
+
+interface Crystal {
+  /** Pairs of branches along each arm: how far out, and how long. */
+  branches: number[][];
+  /** Hexagon across the middle, as a share of the arm. */
+  plate?: number;
+  white: number;
+}
+
+/** Real snow crystals come in families, so these do too: ferny, broad, dense,
+ * a plain six-pointed star, and a flat hexagonal plate. */
+const CRYSTALS: Crystal[] = [
+  {
+    branches: [
       [0.42, 0.3],
       [0.68, 0.22],
     ],
-    [
+    white: 3.4,
+  },
+  {
+    branches: [
       [0.55, 0.34],
       [0.8, 0.14],
     ],
-    [
+    white: 3.6,
+  },
+  {
+    branches: [
       [0.34, 0.2],
       [0.56, 0.28],
       [0.78, 0.16],
     ],
-  ][kind];
+    white: 3,
+  },
+  { branches: [], white: 4.6 },
+  { branches: [[0.78, 0.2]], plate: 0.5, white: 3.4 },
+];
+
+function makeCrystal(light: boolean, { branches, plate, white }: Crystal) {
   return makeSprite((ctx) => {
     const arm = SPRITE / 2 - 5;
     const trace = () => {
@@ -747,19 +893,39 @@ function makeCrystal(light: boolean, kind: number) {
           ctx.lineTo(...point(arm * at, 0, 0));
           ctx.lineTo(...point(arm * at, -1, arm * length));
         }
+        if (plate) {
+          const next = a + Math.PI / 3;
+          ctx.moveTo(...point(arm * plate, 0, 0));
+          ctx.lineTo(Math.cos(next) * arm * plate, Math.sin(next) * arm * plate);
+        }
       }
     };
     ctx.lineCap = ctx.lineJoin = "round";
     trace();
     ctx.strokeStyle = light ? "rgba(104,131,168,0.9)" : "rgba(128,152,186,0.55)";
-    ctx.lineWidth = 6.6;
+    ctx.lineWidth = white + 3.2;
     ctx.stroke();
     trace();
     ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 3.4;
+    ctx.lineWidth = white;
     ctx.stroke();
   });
 }
+
+const FIRST_CLUMP = 1;
+const FIRST_CRYSTAL = 3;
+
+/** Anything snow can settle on. */
+interface Surface {
+  catches(x: number, before: number, after: number, amount: number, spread: number): boolean;
+}
+
+const LANDING: Record<Kind, [amount: number, spread: number]> = {
+  dust: [0.28, 2.6],
+  speck: [0.6, 3.4],
+  clump: [1.1, 4.4],
+  crystal: [1.5, 5],
+};
 
 class Field {
   private canvas: HTMLCanvasElement | null = null;
@@ -770,6 +936,9 @@ class Field {
   private ratio = 1;
   private flakes: Flake[] = [];
   private balls: FallingBall[] = [];
+  /** Powder in the air from the last gust. */
+  private powder: Flake[] = [];
+  readonly wind = new Wind();
   private sprites: HTMLCanvasElement[] = [];
   private spritesLight: boolean | null = null;
 
@@ -815,54 +984,114 @@ class Field {
     if (this.flakes.length && this.w) for (const f of this.flakes) f.x *= w / this.w;
     this.w = w;
     this.h = h;
-    // About 26 on a phone, rising to 80 on a desktop.
-    const count = w < 640 ? 26 : clamp(Math.round((w * h) / 15500), 32, 80);
+    // Mostly powder a pixel or two wide, so the count can be generous while
+    // the page behind stays easy to read.
+    const count = w < 640 ? 48 : clamp(Math.round((w * h) / 8200), 64, 165);
     const first = this.flakes.length === 0;
     while (this.flakes.length < count) this.flakes.push(this.makeFlake(first));
     this.flakes.length = count;
   }
 
   private makeFlake(first: boolean): Flake {
-    // A few near crystals among many far specks.
-    const near = Math.random() < 0.2;
-    const size = near ? rand(11, 17) : rand(3.4, 7);
+    const roll = Math.random();
+    const kind: Kind =
+      roll < 0.6 ? "dust" : roll < 0.82 ? "speck" : roll < 0.89 ? "clump" : "crystal";
+    // Two sizes of crystal: mostly small, now and then one close by.
+    const size = {
+      dust: rand(1.7, 3.2),
+      speck: rand(3.2, 5.6),
+      clump: rand(4.5, 7.5),
+      crystal: Math.random() < 0.65 ? rand(7, 10.5) : rand(11, 16),
+    }[kind];
+    const near = kind === "crystal" || kind === "clump";
+    // With wind about, some arrive over the side of the screen it blows from.
+    const blown = !first && Math.abs(this.wind.now) > 40 && Math.random() < 0.45;
     return {
-      near,
-      x: rand(0, this.w),
-      y: first ? rand(0, this.h) : rand(-60, -10),
+      kind,
+      x: blown ? (this.wind.now > 0 ? -16 : this.w + 16) : rand(0, this.w),
+      y: first ? rand(0, this.h) : blown ? rand(0, this.h * 0.75) : rand(-60, -10),
       size,
-      speed: near ? rand(38, 60) : 11 + size * rand(2.6, 3.6),
-      sway: near ? rand(10, 24) : rand(5, 13),
-      swayRate: rand(0.35, 0.85),
+      speed: near ? rand(30, 54) : 11 + size * rand(3, 5),
+      sway: near ? rand(8, 22) : rand(4, 12),
+      swayRate: rand(0.35, 0.95),
       phase: rand(0, Math.PI * 2),
-      spin: near ? rand(-0.5, 0.5) : 0,
-      angle: rand(0, Math.PI),
-      alpha: near ? rand(0.7, 0.9) : 0.38 + (size / 7) * 0.44,
-      sprite: near ? 1 + Math.floor(rand(0, 3)) : 0,
+      spin: near ? rand(-0.6, 0.6) : 0,
+      angle: near ? rand(0, Math.PI) : 0,
+      alpha: { dust: rand(0.5, 0.85), speck: rand(0.45, 0.8), clump: 0.8, crystal: rand(0.7, 0.9) }[
+        kind
+      ],
+      sprite:
+        kind === "crystal"
+          ? FIRST_CRYSTAL + Math.floor(rand(0, CRYSTALS.length))
+          : kind === "clump"
+            ? FIRST_CLUMP + Math.floor(rand(0, 2))
+            : 0,
+      drift: { dust: rand(0.75, 1.15), speck: rand(0.5, 0.85), clump: 0.7, crystal: rand(0.6, 1) }[
+        kind
+      ],
       wait: first ? rand(0, 2.5) : 0,
       shown: first ? 0 : 1,
+      life: Infinity,
+      px: 0,
     };
+  }
+
+  /** Fine powder lifted off a drift by a gust. */
+  blow(x: number, y: number) {
+    if (this.powder.length > 60) return;
+    for (let k = 0; k < 3; k++) {
+      this.powder.push({
+        ...this.makeFlake(false),
+        kind: "dust",
+        sprite: 0,
+        x: x + rand(-5, 5),
+        y: y - rand(0, 3),
+        size: rand(1.4, 2.8),
+        speed: rand(-22, 8),
+        sway: rand(1, 4),
+        spin: 0,
+        angle: 0,
+        alpha: rand(0.5, 0.9),
+        drift: rand(0.8, 1.3),
+        life: rand(0.8, 1.7),
+      });
+    }
   }
 
   private paintSprites() {
     const light = isLight();
     if (light === this.spritesLight) return;
     this.spritesLight = light;
-    this.sprites = [makeSpeck(light), ...[0, 1, 2].map((k) => makeCrystal(light, k))];
+    this.sprites = [
+      makeSpeck(light),
+      makeClump(light, 0),
+      makeClump(light, 1),
+      ...CRYSTALS.map((c) => makeCrystal(light, c)),
+    ];
   }
 
   private erase(x: number, y: number, r: number) {
     this.ctx?.clearRect(x - r - 2, y - r - 2, r * 2 + 4, r * 2 + 4);
   }
 
-  step(dt: number, caps: Cap[]) {
+  step(dt: number, surfaces: Surface[]) {
     const { ctx } = this;
     if (!ctx) return;
     this.paintSprites();
+    this.wind.step(dt);
+    const wind = this.wind.now;
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     // Clear only where something was drawn, not the whole screen.
-    for (const f of this.flakes) this.erase(this.flakeX(f), f.y, f.size);
+    for (const f of this.flakes) this.erase(f.px, f.y, f.size);
+    for (const f of this.powder) this.erase(f.px, f.y, f.size);
     for (const b of this.balls) this.erase(b.x, b.y, b.r * 1.1);
+
+    const move = (f: Flake) => {
+      f.y += f.speed * (1 + this.wind.gust * 0.35) * dt;
+      f.x += wind * f.drift * dt;
+      f.phase += f.swayRate * dt;
+      f.angle += (f.spin + (f.spin && (wind / 90) * 0.8)) * dt;
+    };
 
     for (let k = 0; k < this.flakes.length; k++) {
       const f = this.flakes[k];
@@ -872,20 +1101,23 @@ class Field {
       }
       f.shown = Math.min(1, f.shown + dt / 1.4);
       const before = f.y;
-      f.y += f.speed * dt;
-      f.phase += f.swayRate * dt;
-      f.angle += f.spin * dt;
+      move(f);
       const x = this.flakeX(f);
-      let gone = f.y > this.h + 12;
-      for (const cap of caps) {
-        const surface = cap.surfaceAt(x);
-        if (surface === null || before > surface + 1 || f.y < surface) continue;
-        cap.land(x, f.near ? 1.6 : 0.7, f.near ? 5 : 3.4);
-        gone = true;
-        break;
+      const blownOff = wind > 0 ? f.x > this.w + 24 : f.x < -24;
+      const [amount, spread] = LANDING[f.kind];
+      if (
+        blownOff ||
+        f.y > this.h + 12 ||
+        surfaces.some((s) => s.catches(x, before, f.y, amount, spread))
+      ) {
+        this.flakes[k] = this.makeFlake(false);
       }
-      if (gone) this.flakes[k] = this.makeFlake(false);
     }
+    for (const f of this.powder) {
+      move(f);
+      f.life -= dt;
+    }
+    this.powder = this.powder.filter((f) => f.life > 0);
 
     this.balls = this.balls.filter((b) => {
       const before = b.y + b.r;
@@ -893,32 +1125,35 @@ class Field {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.angle += (b.vx / b.r) * dt;
-      for (const cap of caps) {
-        if (cap === b.from) continue;
-        const surface = cap.surfaceAt(b.x);
-        if (surface === null || before > surface + 1 || b.y + b.r < surface) continue;
-        cap.land(b.x, b.r * 0.6, b.r * 1.2);
+      if (
+        surfaces.some(
+          (s) => s !== b.from && s.catches(b.x, before, b.y + b.r, b.r * 0.6, b.r * 1.2),
+        )
+      ) {
         return false;
       }
       return b.y - b.r < this.h;
     });
 
-    for (const f of this.flakes) {
-      if (f.wait > 0) continue;
-      const x = this.flakeX(f);
-      ctx.globalAlpha = f.alpha * f.shown;
-      if (f.angle && f.near) {
-        ctx.save();
-        ctx.translate(x, f.y);
-        ctx.rotate(f.angle);
-        ctx.drawImage(this.sprites[f.sprite], -f.size / 2, -f.size / 2, f.size, f.size);
-        ctx.restore();
-      } else {
-        ctx.drawImage(this.sprites[0], x - f.size / 2, f.y - f.size / 2, f.size, f.size);
-      }
-    }
+    for (const f of this.flakes) if (f.wait <= 0) this.paint(ctx, f, f.alpha * f.shown);
+    for (const f of this.powder) this.paint(ctx, f, f.alpha * Math.min(1, f.life / 0.5));
     ctx.globalAlpha = 1;
     for (const b of this.balls) drawBall(ctx, b);
+  }
+
+  private paint(ctx: CanvasRenderingContext2D, f: Flake, alpha: number) {
+    const x = (f.px = this.flakeX(f));
+    const { size } = f;
+    ctx.globalAlpha = alpha;
+    if (f.angle) {
+      ctx.save();
+      ctx.translate(x, f.y);
+      ctx.rotate(f.angle);
+      ctx.drawImage(this.sprites[f.sprite], -size / 2, -size / 2, size, size);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.sprites[f.sprite], x - size / 2, f.y - size / 2, size, size);
+    }
   }
 
   private flakeX(f: Flake) {
@@ -928,6 +1163,340 @@ class Field {
 
 const field = new Field();
 
+/* ── The Christmas tree ─────────────────────────────────────────────────── */
+
+export interface Bough {
+  /** Points along the branch, left to right, in the artwork's own units. */
+  points: { x: number; y: number }[];
+  /** Depth of the snow in the same units. */
+  depth: number;
+  /** An even bank that thins out to both sides: the ground, not a branch. */
+  bank?: boolean;
+}
+
+interface TreeRun extends Run {
+  full: Float32Array;
+  depth: number;
+}
+
+/** A light covering along the open part of each bough. Flakes settle on it
+ * and gusts dust it off, like the drifts, but there is nothing to grab: the
+ * ornaments underneath are what the tree is for. */
+class Tree implements Surface {
+  private readonly canvas = document.createElement("canvas");
+  private readonly ctx = this.canvas.getContext("2d")!;
+  private readonly seed = Math.random() * 100;
+  private readonly resize: ResizeObserver;
+  private runs: TreeRun[] = [];
+  private w = 0;
+  private boxH = 0;
+  private rect = { left: 0, top: 0 };
+  private sinceDraw = 1;
+  private visible = false;
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly boughs: Bough[],
+    private readonly artWidth: number,
+  ) {
+    this.canvas.className = "snow-tree-canvas";
+    root.append(this.canvas);
+    this.layout();
+    this.resize = new ResizeObserver(() => {
+      if (root.offsetWidth !== this.w || root.offsetHeight !== this.boxH) this.layout();
+    });
+    this.resize.observe(root);
+  }
+
+  destroy() {
+    this.resize.disconnect();
+    this.canvas.remove();
+  }
+
+  get shown() {
+    return this.visible;
+  }
+
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    if (!visible) {
+      this.canvas.width = 1;
+      return;
+    }
+    this.measure();
+    this.draw();
+  }
+
+  private layout() {
+    this.w = this.root.offsetWidth;
+    this.boxH = this.root.offsetHeight;
+    const k = this.w / this.artWidth;
+    const n = Math.ceil(this.w / STEP) + 1;
+    this.runs = this.boughs.map(({ points, depth: artDepth, bank }, which) => {
+      const depth = artDepth * k;
+      const a = Math.ceil((points[0].x * k) / STEP);
+      const b = Math.floor((points[points.length - 1].x * k) / STEP);
+      const edge = new Float32Array(n);
+      const full = new Float32Array(n);
+      const lip = new Float32Array(n);
+      let at = 0;
+      for (let i = a; i <= b; i++) {
+        const x = i * STEP;
+        while (at < points.length - 2 && points[at + 1].x * k < x) at++;
+        const p = points[at];
+        const q = points[at + 1];
+        const t = clamp((x / k - p.x) / (q.x - p.x || 1), 0, 1);
+        edge[i] = (p.y + (q.y - p.y) * t) * k;
+      }
+      const round = bank ? ((b - a) * STEP) / 2 : Math.min(12, (b - a) * STEP * 0.4);
+      for (let i = a; i <= b; i++) {
+        const t = Math.min(1, (Math.min(i - a, b - i) * STEP) / round);
+        const taper = Math.sqrt(t * (2 - t));
+        const slope = Math.abs(edge[Math.min(i + 1, b)] - edge[i]) / STEP;
+        const x = i * STEP;
+        const wave = bank
+          ? 0.85 + 0.3 * noise(x / 46, this.seed)
+          : 0.55 + 0.75 * noise(x / 13, this.seed + which * 9);
+        // Depth is measured across the branch, so a steep one needs more height.
+        full[i] = depth * taper * wave * Math.min(1.7, Math.hypot(1, slope));
+        lip[i] = bank
+          ? depth * taper * 0.3
+          : depth * taper * (0.15 + 0.55 * noise(x / 9, this.seed + 40 + which * 9));
+      }
+      return { a, b, edge, full, lip, depth, h: full.map((v) => v * 0.6) };
+    });
+    this.measure();
+    this.draw();
+  }
+
+  measure() {
+    const r = this.root.getBoundingClientRect();
+    this.rect.left = r.left;
+    this.rect.top = r.top;
+  }
+
+  catches(x: number, before: number, after: number, amount: number, spread: number) {
+    const lx = x - this.rect.left;
+    if (lx < 0 || lx > this.w) return false;
+    const i = Math.round(lx / STEP);
+    for (const run of this.runs) {
+      if (i < run.a || i > run.b) continue;
+      const y = this.rect.top + run.edge[i] - run.h[i];
+      if (before > y + 1 || after < y) continue;
+      const reach = Math.ceil((spread * 2) / STEP);
+      for (let j = Math.max(run.a, i - reach); j <= Math.min(run.b, i + reach); j++) {
+        const d = ((j - i) * STEP) / spread;
+        const grown = run.h[j] + amount * 0.8 * Math.exp((-d * d) / 2);
+        run.h[j] = Math.max(run.h[j], Math.min(run.full[j] * 1.3, grown));
+      }
+      this.sinceDraw = 1;
+      return true;
+    }
+    return false;
+  }
+
+  lift(): { x: number; y: number } | null {
+    const run = this.runs[Math.floor(rand(0, this.runs.length))];
+    if (!run || run.b <= run.a) return null;
+    const i = Math.round(rand(run.a, run.b));
+    return { x: this.rect.left + i * STEP, y: this.rect.top + run.edge[i] - run.h[i] };
+  }
+
+  step(dt: number) {
+    this.sinceDraw += dt;
+    const build = 1 - Math.exp(-dt / BUILD_S);
+    const settle = 1 - Math.exp(-dt / SETTLE_S);
+    for (const { a, b, h, full } of this.runs) {
+      for (let i = a; i <= b; i++) {
+        const gap = full[i] - h[i];
+        h[i] += gap * (gap > 0 ? build : settle);
+      }
+    }
+    if (this.sinceDraw > 0.3) this.draw();
+  }
+
+  private draw() {
+    if (!this.visible || this.w === 0) return;
+    this.sinceDraw = 0;
+    const { ctx } = this;
+    const ratio = pixelRatio();
+    const pw = Math.round(this.w * ratio);
+    const ph = Math.round(this.boxH * ratio);
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.boxH);
+    // The band behind the tree is dark in both themes.
+    for (const run of this.runs) if (run.b - run.a > 2) paintDrift(ctx, run, run.depth, false);
+  }
+}
+
+/* ── Every card on the page ─────────────────────────────────────────────── */
+
+const CARD_SELECTOR = [
+  ".premium-card",
+  ".glass",
+  ".glass-strong",
+  '[class*="rounded-2xl"]',
+  '[class*="rounded-3xl"]',
+  '[class*="rounded-4xl"]',
+  '[class*="rounded-[2rem]"]',
+  '[class*="rounded-[1.75rem]"]',
+].join(",");
+
+/** Finds the cards in the page and lays a drift on each, in one layer above
+ * the content. Cards clip their own contents, so the snow cannot live inside
+ * them; and doing it here, rather than card by card in every page, means a
+ * page added later has its snow without anyone remembering to add it. */
+class Cover {
+  private readonly cards = new Map<HTMLElement, { root: HTMLElement; cap: Cap; still: number }>();
+  private readonly changes: MutationObserver;
+  private readonly size: ResizeObserver;
+  private timer = 0;
+
+  constructor(
+    private readonly layer: HTMLElement,
+    private readonly page: HTMLElement,
+  ) {
+    this.scan();
+    // Sections that load late, filters, opened answers.
+    this.changes = new MutationObserver(() => this.soon());
+    this.changes.observe(page, { childList: true, subtree: true });
+    this.size = new ResizeObserver(() => {
+      this.place(true);
+      this.soon();
+    });
+    this.size.observe(page);
+  }
+
+  destroy() {
+    clearTimeout(this.timer);
+    this.changes.disconnect();
+    this.size.disconnect();
+    for (const host of [...this.cards.keys()]) this.remove(host);
+  }
+
+  private soon() {
+    if (this.timer) return;
+    this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      this.scan();
+    }, 200);
+  }
+
+  private isCard(el: HTMLElement) {
+    if (el.offsetWidth < 130 || el.offsetHeight < 52) return false;
+    if (el.closest("[data-no-snow], .promo-band, .snow-layer, button, label, pre, table")) {
+      // A card that is itself one big button still counts.
+      if (
+        !el.matches("button, label") ||
+        el.parentElement?.closest("[data-no-snow], .promo-band")
+      ) {
+        return false;
+      }
+    }
+    if (el.matches("input, textarea, select, img, video, canvas, svg, iframe")) return false;
+    // Already has its own.
+    if (el.nextElementSibling?.classList.contains("snow-cap")) return false;
+    for (const child of Array.from(el.children)) {
+      if (child.classList.contains("snow-cap")) return false;
+    }
+    const style = getComputedStyle(el);
+    if (style.position === "fixed" || style.position === "sticky") return false;
+    // Glows behind the content, and photos hung at an angle, are not cards.
+    if (!el.childElementCount && !el.textContent?.trim()) return false;
+    if (style.pointerEvents === "none") return false;
+    if (style.rotate !== "none" && style.rotate !== "0deg") return false;
+    const filled =
+      style.backgroundImage !== "none" ||
+      !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor) ||
+      parseFloat(style.borderTopWidth) > 0;
+    return filled || !!el.querySelector(":scope > img, :scope > picture");
+  }
+
+  private scan() {
+    const found = new Set<HTMLElement>();
+    for (const el of Array.from(this.page.querySelectorAll<HTMLElement>(CARD_SELECTOR))) {
+      // Outermost only: snow on a panel, not on every box within it.
+      let inside = false;
+      for (let up = el.parentElement; up && up !== this.page; up = up.parentElement) {
+        if (found.has(up)) {
+          inside = true;
+          break;
+        }
+      }
+      // A card already found stays one, whatever a hover or a reveal is doing to it.
+      if (!inside && (this.cards.has(el) || this.isCard(el))) found.add(el);
+    }
+    for (const host of [...this.cards.keys()]) if (!found.has(host)) this.remove(host);
+    for (const host of found) if (!this.cards.has(host)) this.add(host);
+  }
+
+  private add(host: HTMLElement) {
+    const root = document.createElement("span");
+    root.className = "snow-cap snow-cap-placed";
+    this.layer.append(root);
+    this.position(host, root);
+    const cap = new Cap(root, { host, shake: false });
+    caps.add(cap);
+    capOf.set(root, cap);
+    observer?.observe(root);
+    this.cards.set(host, { root, cap, still: 0 });
+  }
+
+  private remove(host: HTMLElement) {
+    const card = this.cards.get(host);
+    if (!card) return;
+    observer?.unobserve(card.root);
+    caps.delete(card.cap);
+    if (held?.cap === card.cap) held = null;
+    card.cap.destroy();
+    card.root.remove();
+    this.cards.delete(host);
+  }
+
+  /** Lines a drift up with its card. Returns whether it had to move. */
+  private position(host: HTMLElement, root: HTMLElement) {
+    const at = host.getBoundingClientRect();
+    const from = this.layer.getBoundingClientRect();
+    const left = at.left - from.left;
+    const top = at.top - from.top;
+    const block = host.closest<HTMLElement>("[data-reveal]");
+    const seen =
+      at.width > 0 &&
+      Number(getComputedStyle(host).opacity) > 0.85 &&
+      (!block || Number(getComputedStyle(block).opacity) > 0.85);
+    root.style.opacity = seen ? "1" : "0";
+    const s = root.style;
+    const moved =
+      Math.abs((parseFloat(s.left) || 0) - left) > 0.2 ||
+      Math.abs((parseFloat(s.top) || 0) - top) > 0.2;
+    if (moved || !s.left) {
+      s.left = `${left}px`;
+      s.top = `${top}px`;
+    }
+    if (root.offsetWidth !== Math.round(at.width) || root.offsetHeight !== Math.round(at.height)) {
+      s.width = `${Math.round(at.width)}px`;
+      s.height = `${Math.round(at.height)}px`;
+    }
+    return moved || !seen;
+  }
+
+  /** Called every frame; cards at rest are only looked at now and then. */
+  place(all: boolean) {
+    for (const [host, card] of this.cards) {
+      if (!host.isConnected) continue;
+      if (!all && !(card.cap.visible && card.still < 12)) continue;
+      if (this.position(host, card.root)) {
+        card.still = 0;
+        if (card.cap.visible) card.cap.measure();
+      } else card.still++;
+    }
+  }
+}
+
 /* ── The shared loop and pointer handling ───────────────────────────────── */
 
 const caps = new Set<Cap>();
@@ -936,6 +1505,9 @@ let raf = 0;
 let last = 0;
 let tick = 0;
 let scrolledAt = -1;
+const trees = new Set<Tree>();
+const treeOf = new WeakMap<Element, Tree>();
+let cover: Cover | null = null;
 
 function frame(now: number) {
   raf = requestAnimationFrame(frame);
@@ -950,20 +1522,37 @@ function frame(now: number) {
   tick++;
   const scrolled = window.scrollY !== scrolledAt;
   scrolledAt = window.scrollY;
+  // Cards at rest are checked a few times a second; moving ones every frame.
+  cover?.place(tick % 10 === 0);
   const visible: Cap[] = [];
   for (const cap of caps) if (cap.visible) visible.push(cap);
+  const lit: Tree[] = [];
+  for (const tree of trees) if (tree.shown) lit.push(tree);
   // Read every position first, then draw.
   for (const cap of visible) if (scrolled || cap.busy || tick % 8 === 0) cap.measure();
+  for (const tree of lit) if (scrolled || tick % 8 === 0) tree.measure();
   for (const cap of visible) cap.step(dt);
-  field.step(dt, visible);
+  for (const tree of lit) tree.step(dt);
+  // At the height of a gust, powder streams off whatever it crosses.
+  const { gust } = field.wind;
+  if (gust > 0.45 && Math.random() < gust * dt * 16) {
+    const sources = [...visible, ...lit];
+    const from = sources[Math.floor(rand(0, sources.length))]?.lift();
+    if (from) field.blow(from.x, from.y);
+  }
+  field.step(dt, [...visible, ...lit]);
 }
 
 const seen = () =>
   new IntersectionObserver(
     (entries) => {
-      for (const e of entries) capOf.get(e.target)?.setVisible(e.isIntersecting);
+      for (const e of entries) {
+        capOf.get(e.target)?.setVisible(e.isIntersecting);
+        treeOf.get(e.target)?.setVisible(e.isIntersecting);
+      }
     },
-    { rootMargin: "80px" },
+    // Well ahead, so a fast scroll never arrives at bare cards.
+    { rootMargin: "500px 0px" },
   );
 let observer: IntersectionObserver | null = null;
 let themes: MutationObserver | null = null;
@@ -1104,6 +1693,31 @@ export const snowEngine = {
     wake();
     return () => {
       field.unmount(canvas);
+      rest();
+    };
+  },
+  /** Drifts on every card in the page, kept in one layer above it. */
+  cover(layer: HTMLElement, page: HTMLElement): () => void {
+    wake();
+    const mine = new Cover(layer, page);
+    cover = mine;
+    return () => {
+      mine.destroy();
+      if (cover === mine) cover = null;
+      rest();
+    };
+  },
+  /** A light covering on the Christmas tree. */
+  frost(root: HTMLElement, boughs: Bough[], artWidth: number): () => void {
+    wake();
+    const tree = new Tree(root, boughs, artWidth);
+    trees.add(tree);
+    treeOf.set(root, tree);
+    observer?.observe(root);
+    return () => {
+      observer?.unobserve(root);
+      trees.delete(tree);
+      tree.destroy();
       rest();
     };
   },

@@ -42,7 +42,7 @@ export function HeroWebVisual({
   const reduceMotion = useReducedMotion();
 
   return (
-    <div className="relative mx-auto w-full max-w-190">
+    <div data-no-snow="" className="relative mx-auto w-full max-w-190">
       <div className="absolute inset-6 rounded-full bg-primary/15 blur-[70px]" />
       <div className="relative h-80 sm:h-115 lg:h-130">
         {/* Interactive spiderweb network: artwork + overlay strands/nodes/pulses, with

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 import { PROMO } from "@/lib/promo";
+import { TreeSnow } from "@/components/snow/TreeSnow";
 import spiderweb from "@/assets/spiderweb.svg";
 
 /**
@@ -125,6 +126,39 @@ function tierNeedles(t: Tier) {
     return `M${CX},${f(t.top + 13)} L${f(left + span * p)},${f(edgeY(t, p) + t.droop * 0.6)}`;
   });
 }
+
+/** Where snow can lie: the part of each bough's upper edge that the bough
+ * above does not cover, on both sides, and the ground at the foot. */
+const SNOWY = [
+  ...TIERS.flatMap((t, i) => {
+    const above = TIERS[i - 1];
+    const mid = t.top + (t.base - t.top) * 0.5;
+    const open = Array.from({ length: 41 }, (_, k) => {
+      const u = k / 40;
+      return {
+        out: 2 * u * (1 - u) * t.hw * 0.42 + u * u * t.hw,
+        y: (1 - u) ** 2 * t.top + 2 * u * (1 - u) * mid + u * u * edgeY(t, 0),
+      };
+    }).filter(({ out, y }) => {
+      if (!above) return out > 12;
+      if (out >= above.hw) return true;
+      return y > edgeY(above, 0.5 + out / (above.hw * 2)) + above.droop * 0.5;
+    });
+    const depth = 4.6 + i * 0.7;
+    return [
+      { depth, points: open.map((p) => ({ x: CX - p.out, y: p.y })).reverse() },
+      { depth, points: open.map((p) => ({ x: CX + p.out, y: p.y })) },
+    ];
+  }),
+  {
+    depth: 10,
+    bank: true,
+    points: Array.from({ length: 25 }, (_, k) => {
+      const u = k / 12 - 1;
+      return { x: CX + u * 150, y: 518 + 5 * u * u };
+    }),
+  },
+];
 
 /* ── The string of lights ─────────────────────────────────────────────── */
 const SWAGS = TIERS.map((t, i) => {
@@ -588,6 +622,8 @@ export function ChristmasTree({
             fill="url(#xmas-halo)"
           />
         </svg>
+
+        <TreeSnow boughs={SNOWY} artWidth={BOX.w} />
 
         {/* ── The interactive layer ──────────────────────────────────────── */}
         <div className="absolute inset-0" onKeyDown={onKeyDown}>

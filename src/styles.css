@@ -3321,6 +3321,35 @@ html.light .keys-floor {
   z-index: 2;
   pointer-events: none;
 }
+/* Drifts on the page's cards, placed by lib/snow/engine.ts. Over the content,
+   under the falling snow; clipped so none can widen the page. */
+.snow-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+.snow-cap-placed {
+  inset: auto;
+  transition: opacity 0.35s ease;
+}
+.snow-tree {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 620ms ease 500ms;
+}
+.xmas-tree-block[data-unlit] .snow-tree {
+  opacity: 0;
+}
+.snow-tree-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: snow-cap-in 0.9s ease-out;
+}
 .snow-cap-canvas {
   position: absolute;
   max-width: none;

@@ -5,6 +5,7 @@ import { Reveal } from "@/components/shared/Reveal";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { Container } from "@/components/shared/Container";
 import { GlowBlob } from "@/components/shared/GlowBlob";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { WebSpotlight } from "@/components/shared/WebSpotlight";
 import { trackWebSpotlight } from "@/lib/web-spotlight";
 
@@ -79,15 +80,20 @@ function ReviewCard({
       whileHover={{ y: -4, scale: 1.015 }}
       onMouseMove={trackWebSpotlight}
       transition={{ type: "spring", stiffness: 300, damping: 22 }}
-      className={`premium-card group relative flex min-w-60 max-w-72 shrink-0 flex-col overflow-hidden rounded-2xl p-6 sm:min-w-75 sm:max-w-90 ${
+      className={`premium-card group relative flex min-w-60 max-w-72 shrink-0 flex-col rounded-2xl p-6 sm:min-w-75 sm:max-w-90 ${
         expanded ? "" : "h-84"
       }`}
     >
-      <div
-        className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full blur-2xl"
-        style={{ background: `${brand}18` }}
-      />
-      <WebSpotlight />
+      {/* The decoration is clipped here rather than on the card, which would
+          clip its snow too. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+        <div
+          className="absolute -right-8 -top-8 h-28 w-28 rounded-full blur-2xl"
+          style={{ background: `${brand}18` }}
+        />
+        <WebSpotlight />
+      </div>
+      <SnowCap shake={false} maxBall={3} />
 
       <Quote aria-hidden="true" className="h-6 w-6" style={{ color: brand }} />
 
