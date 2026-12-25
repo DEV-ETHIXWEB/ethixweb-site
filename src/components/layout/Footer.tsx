@@ -3,6 +3,7 @@ import { Logo } from "@/components/layout/Logo";
 import { Container } from "@/components/shared/Container";
 import { Mail, Clock, Building2 } from "lucide-react";
 import { SignalTrace } from "@/components/layout/SignalTrace";
+import { SnowSwitch } from "@/components/snow/SnowSwitch";
 import spiderweb from "@/assets/spiderweb.svg";
 
 const COMPANY_LINKS: [string, string][] = [
@@ -181,6 +182,9 @@ export function Footer() {
               Ethixweb USA LLC | Registered in Wyoming, United States
             </p>
           </div>
+          {/* Clear of the chat button, which floats over this corner. The
+              negative margin keeps the row the same height with or without it. */}
+          <SnowSwitch className="-my-2 sm:mr-16" />
         </div>
       </Container>
     </footer>

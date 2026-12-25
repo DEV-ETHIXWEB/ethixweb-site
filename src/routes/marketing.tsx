@@ -6,6 +6,7 @@ import { Reveal } from "@/components/shared/Reveal";
 import { Container } from "@/components/shared/Container";
 import { CTASection } from "@/components/shared/CTASection";
 import { WebSpotlight } from "@/components/shared/WebSpotlight";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { trackWebSpotlight } from "@/lib/web-spotlight";
 import { OG_IMAGE, SITE_URL, siteUrl } from "@/lib/site";
 import {
@@ -139,9 +140,10 @@ function Page() {
             </p>
             <Link
               to="/contact"
-              className="mt-10 inline-flex items-center gap-2 rounded-full bg-gradient-brand px-7 py-3.5 font-medium shadow-glow transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              className="relative mt-10 inline-flex items-center gap-2 rounded-full bg-gradient-brand px-7 py-3.5 font-medium shadow-glow transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             >
               Contact Us <ArrowUpRight className="h-4 w-4" />
+              <SnowCap />
             </Link>
           </Reveal>
         </Container>

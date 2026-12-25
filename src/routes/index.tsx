@@ -33,6 +33,7 @@ import { CASE_STUDIES } from "@/lib/portfolio-data";
 import { LOGO_IMAGE, OG_IMAGE, SITE_URL, siteUrl } from "@/lib/site";
 import { LOCATIONS } from "@/data/locations";
 import { PageTag } from "@/components/shared/PageTag";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 const GlobalNetwork = lazy(() =>
   import("@/components/home/GlobalNetwork").then((m) => ({ default: m.GlobalNetwork })),
@@ -299,10 +300,11 @@ function Hero() {
             <div className="mt-10 flex flex-wrap gap-4">
               <Link
                 to="/contact"
-                className="btn-primary group inline-flex min-w-[200px] items-center justify-center gap-2 rounded-full border border-transparent px-7 py-3.5 font-bold"
+                className="btn-primary relative group inline-flex min-w-[200px] items-center justify-center gap-2 rounded-full border border-transparent px-7 py-3.5 font-bold"
               >
                 Get more booked jobs
                 <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                <SnowCap />
               </Link>
               <Link
                 to="/our-work"
@@ -508,6 +510,7 @@ function Services() {
                   <h3 className="mt-7 text-xl font-bold text-foreground">{service.title}</h3>
                   <p className="mt-3 text-sm leading-6 text-foreground/75">{service.desc}</p>
                 </div>
+                <SnowCap outside shake={false} />
               </div>
             </Reveal>
           ))}
@@ -549,7 +552,7 @@ function ServiceCatalogTeaser() {
 
         <div className="mt-14 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {SERVICE_CATALOG.map((category, index) => (
-            <Reveal key={category.title} delay={(index % 3) * 0.05} className="h-full">
+            <Reveal key={category.title} delay={(index % 3) * 0.05} className="relative h-full">
               <Link
                 to="/services"
                 hash="what-we-offer"
@@ -583,6 +586,8 @@ function ServiceCatalogTeaser() {
                   <ArrowUpRight className="h-3.5 w-3.5 translate-x-0.5 -translate-y-0.5" />
                 </span>
               </Link>
+              {/* The card is lifted 6px; its drift goes with it. */}
+              <SnowCap outside shake={false} className="-translate-y-1.5" />
             </Reveal>
           ))}
         </div>
@@ -688,9 +693,10 @@ function CTA() {
               </p>
               <Link
                 to="/contact"
-                className="btn-primary mt-9 inline-flex items-center gap-2 rounded-full px-8 py-4 font-bold"
+                className="btn-primary relative mt-9 inline-flex items-center gap-2 rounded-full px-8 py-4 font-bold"
               >
                 Book a free call <ArrowUpRight className="h-4 w-4" />
+                <SnowCap />
               </Link>
             </div>
 

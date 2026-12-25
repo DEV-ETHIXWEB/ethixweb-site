@@ -5,6 +5,8 @@ import { Menu, X, ArrowUpRight, Sun, Moon, Volume2, VolumeX } from "lucide-react
 import { Logo } from "@/components/layout/Logo";
 import { TimezoneWidget } from "@/components/layout/TimezoneWidget";
 import { useTheme } from "@/components/layout/ThemeProvider";
+import { SnowCap } from "@/components/snow/SnowCap";
+import { SnowSwitch } from "@/components/snow/SnowSwitch";
 import { isClickSoundMuted, setClickSoundMuted } from "@/hooks/useClickSound";
 
 export const links = [
@@ -134,7 +136,7 @@ export function Navbar() {
         }`}
       >
         <div className="flex items-center justify-between gap-4 px-5 py-2.5 lg:px-6">
-          <Logo />
+          <Logo festive />
           <nav className="hidden lg:flex items-center gap-0.5">
             {links.map((l) => (
               <Link
@@ -159,10 +161,11 @@ export function Navbar() {
             <ThemeToggle />
             <Link
               to="/contact"
-              className="btn-primary group inline-flex h-9 items-center gap-2 rounded-full px-4.5 text-sm font-semibold"
+              className="btn-primary relative group inline-flex h-9 items-center gap-2 rounded-full px-4.5 text-sm font-semibold"
             >
               Book a free call
               <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <SnowCap depth={8} maxBall={5} />
             </Link>
           </div>
           <div className="lg:hidden flex items-center gap-2">
@@ -213,6 +216,7 @@ export function Navbar() {
                 >
                   Book a free call <ArrowUpRight className="h-4 w-4" />
                 </Link>
+                <SnowSwitch className="mt-1 justify-center" />
               </div>
             </motion.div>
           )}

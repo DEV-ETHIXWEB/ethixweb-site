@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Headset } from "lucide-react";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 const STORE_KEY = "ew-csr-tab";
 const W = 148;
@@ -124,6 +125,7 @@ export function CSRNotificationBanner() {
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
             </span>
           </span>
+          <SnowCap path={handle.d} depth={9} maxBall={6} />
         </button>
       ) : (
         <div className="group relative" style={{ width: W, height: H }}>
@@ -181,6 +183,7 @@ export function CSRNotificationBanner() {
               <ChevronRight className="h-3 w-3 transition-transform group-hover/cta:translate-x-0.5" />
             </Link>
           </div>
+          <SnowCap path={OUTLINE} shake={false} maxBall={9} />
         </div>
       )}
     </aside>

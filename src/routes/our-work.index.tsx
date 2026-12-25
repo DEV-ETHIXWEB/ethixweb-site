@@ -14,6 +14,7 @@ import { Testimonials } from "@/components/shared/Testimonials";
 import { CASE_STUDIES, SERVICE_FILTERS } from "@/lib/portfolio-data";
 import { OG_IMAGE, siteUrl } from "@/lib/site";
 import { PageTag } from "@/components/shared/PageTag";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 // Hero carousel: a fixed set of four shipped-site screenshots, in this order.
 // Pulled from the listing data (already has the after-screenshot + headline
@@ -128,10 +129,11 @@ function Portfolio() {
                 <div className="mt-10 flex flex-wrap items-center gap-4">
                   <Link
                     to="/contact"
-                    className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold"
+                    className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold"
                   >
                     Start a project
                     <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    <SnowCap />
                   </Link>
                   <a
                     href="#case-studies"

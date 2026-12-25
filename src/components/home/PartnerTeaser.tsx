@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, Blocks, Handshake, Layers, UserPlus, type LucideIcon } from "lucide-react";
 import { Container } from "@/components/shared/Container";
 import { Reveal } from "@/components/shared/Reveal";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 const PATHS: { icon: LucideIcon; title: string; body: string }[] = [
   { icon: UserPlus, title: "Refer a business", body: "Introduce a contractor who needs more booked jobs." },
@@ -36,10 +37,11 @@ export function PartnerTeaser() {
                   <Link
                     to="/partners"
                     hash="apply"
-                    className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
+                    className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
                   >
                     Become a partner
                     <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                    <SnowCap />
                   </Link>
                   <Link
                     to="/partners"

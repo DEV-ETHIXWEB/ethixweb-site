@@ -18,6 +18,7 @@ import { GlowBlob } from "@/components/shared/GlowBlob";
 import { PageTag } from "@/components/shared/PageTag";
 import { Reveal } from "@/components/shared/Reveal";
 import { RichText, plainText } from "@/components/blog/RichText";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { POSTS, getPost, type Post, type PostBlock, type PostImage } from "@/data/posts";
 
 function formatDate(iso: string) {
@@ -345,10 +346,11 @@ function Article() {
             </div>
             <Link
               to="/contact"
-              className="btn-primary group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold lg:shrink-0"
+              className="btn-primary relative group inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold lg:shrink-0"
             >
               Book a free call
               <ArrowUpRight className="h-4 w-4" />
+              <SnowCap />
             </Link>
           </div>
         </Container>

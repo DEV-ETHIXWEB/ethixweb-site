@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { PageTag } from "@/components/shared/PageTag";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -185,10 +186,11 @@ function About() {
               <div className="mt-10 flex flex-wrap items-center gap-4">
                 <Link
                   to="/contact"
-                  className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold"
+                  className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold"
                 >
                   Start a project
                   <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:-rotate-45" />
+                  <SnowCap />
                 </Link>
                 <a
                   href="#how-we-work"

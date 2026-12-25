@@ -20,6 +20,7 @@ import { Reveal } from "@/components/shared/Reveal";
 import { Container } from "@/components/shared/Container";
 import { CardGrid } from "@/components/shared/CardGrid";
 import { CTASection } from "@/components/shared/CTASection";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { getLocation, type Location } from "@/data/locations";
 import type { LocationFaq } from "@/data/locations/types";
 import { CASE_STUDIES } from "@/lib/portfolio-data";
@@ -173,10 +174,11 @@ function LocationPage() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Link
             to="/contact"
-            className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
+            className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
           >
             Book a free call
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <SnowCap />
           </Link>
           <Link
             to="/our-work"

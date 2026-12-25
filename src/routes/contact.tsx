@@ -9,6 +9,7 @@ import { Container } from "@/components/shared/Container";
 import { GlowBlob } from "@/components/shared/GlowBlob";
 import { useTheme } from "@/components/layout/ThemeProvider";
 import { Turnstile, type TurnstileHandle } from "@/components/shared/Turnstile";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { formLabelClass, formInputClass } from "@/lib/form-styles";
 import { trackLeadFormConversion } from "@/lib/gtag";
 import { isValidPhone, normalizeWebsiteUrl } from "@/lib/utils";
@@ -251,7 +252,7 @@ function ContactBody() {
         <GlowBlob size="md" color="primary" className="-right-10 bottom-0" />
 
         <Container>
-          <Reveal>
+          <Reveal className="relative">
             <div className="relative grid overflow-hidden rounded-[2rem] shadow-elegant lg:grid-cols-[1fr_1.55fr]">
               <div className="pointer-events-none absolute inset-0 grid-bg opacity-30" />
 
@@ -505,17 +506,21 @@ function ContactBody() {
                       <p className="text-xs text-muted-foreground">
                         One call. No drip sequence, no spam.
                       </p>
-                      <button
-                        type="submit"
-                        form="contact-form"
-                        disabled={submitting || (turnstileRequired && !turnstileToken)}
-                        aria-busy={submitting}
-                        aria-describedby={submitError ? "submit-error" : undefined}
-                        className="shine-cta magnetic group inline-flex shrink-0 items-center gap-2 rounded-full bg-gradient-brand px-7 py-3 text-sm font-semibold text-white shadow-glow transition disabled:opacity-60 disabled:cursor-not-allowed"
-                      >
-                        <span aria-live="polite">{submitting ? "Sending…" : "Book my call"}</span>
-                        <ArrowUpRight className="h-4 w-4 transition-transform group-hover:rotate-45" />
-                      </button>
+                      {/* The button clips its own shine, so its snow sits beside it. */}
+                      <div className="relative flex shrink-0">
+                        <button
+                          type="submit"
+                          form="contact-form"
+                          disabled={submitting || (turnstileRequired && !turnstileToken)}
+                          aria-busy={submitting}
+                          aria-describedby={submitError ? "submit-error" : undefined}
+                          className="shine-cta magnetic group inline-flex shrink-0 items-center gap-2 rounded-full bg-gradient-brand px-7 py-3 text-sm font-semibold text-white shadow-glow transition disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          <span aria-live="polite">{submitting ? "Sending…" : "Book my call"}</span>
+                          <ArrowUpRight className="h-4 w-4 transition-transform group-hover:rotate-45" />
+                        </button>
+                        <SnowCap outside />
+                      </div>
                     </div>
                   </>
                 ) : (
@@ -558,6 +563,7 @@ function ContactBody() {
                 )}
               </div>
             </div>
+            <SnowCap outside shake={false} />
           </Reveal>
         </Container>
       </section>

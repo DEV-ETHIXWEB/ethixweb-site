@@ -3300,3 +3300,68 @@ html.light .keys-floor {
     transition: none;
   }
 }
+
+/* ── Holiday snow (see lib/snow and components/snow). In season only. ────── */
+
+/* Above the page, below the header (z-50 in the same wrapper). Sized to the
+   large viewport so a phone's collapsing address bar does not resize it. */
+.snow-field {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+}
+.snow-cap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.snow-cap-canvas {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+  animation: snow-cap-in 0.9s ease-out;
+}
+@keyframes snow-cap-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The only part that takes the pointer, clipped to the drift itself. Sideways
+   drags roll a snowball; up and down still scrolls the page. */
+.snow-cap-strip {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.snow-rolling,
+.snow-rolling * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Pressing the snow is not pressing the button under it. */
+[data-snow-held]:active {
+  scale: none !important;
+}
+/* A clipped button carries its drift beside it, so the drift lifts with it. */
+.magnetic + .snow-cap {
+  transition: transform 180ms ease;
+}
+.magnetic:hover + .snow-cap {
+  transform: translate3d(0, -2px, 0) scale(1.015);
+}
+.santa-hat {
+  rotate: -16deg;
+  animation: snow-cap-in 0.5s ease-out;
+}

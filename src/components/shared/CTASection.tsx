@@ -3,6 +3,7 @@ import { ArrowUpRight, type LucideIcon } from "lucide-react";
 import { Container } from "@/components/shared/Container";
 import { GlowBlob } from "@/components/shared/GlowBlob";
 import { Reveal } from "@/components/shared/Reveal";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 export function CTASection({
   icon: Icon,
@@ -37,6 +38,7 @@ export function CTASection({
               className="relative mt-8 inline-flex items-center gap-2 rounded-full bg-gradient-brand px-7 py-3.5 font-medium text-primary-foreground shadow-glow transition-transform hover:scale-[1.03]"
             >
               {ctaLabel} <ArrowUpRight className="h-4 w-4" />
+              <SnowCap />
             </Link>
           </div>
         </Container>

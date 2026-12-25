@@ -23,6 +23,7 @@ import { Reveal } from "@/components/shared/Reveal";
 import { EditorialHeader } from "@/components/shared/EditorialHeader";
 import { FaqList, faqSchema, type Faq } from "@/components/shared/FaqList";
 import { Turnstile, type TurnstileHandle } from "@/components/shared/Turnstile";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { formInputClass, formLabelClass } from "@/lib/form-styles";
 import { isValidEmail, isValidPhone, normalizeWebsiteUrl } from "@/lib/utils";
 import { trackLeadFormConversion } from "@/lib/gtag";
@@ -167,10 +168,11 @@ function PartnersBody() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <a
             href="#apply"
-            className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
+            className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
           >
             Become a partner
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <SnowCap />
           </a>
           <a
             href="#how"
@@ -518,15 +520,19 @@ function PartnerForm({ type, setType }: { type: PartnerType | null; setType: (t:
                   </Link>
                   .
                 </p>
-                <button
-                  type="submit"
-                  disabled={submitting || (turnstileRequired && !turnstileToken)}
-                  aria-busy={submitting}
-                  className="shine-cta group inline-flex shrink-0 items-center gap-2 rounded-full bg-gradient-brand px-7 py-3 text-sm font-semibold text-white shadow-glow transition disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <span aria-live="polite">{submitting ? "Sending…" : "Send my details"}</span>
-                  <Send className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </button>
+                {/* The button clips its own shine, so its snow sits beside it. */}
+                <div className="relative flex shrink-0">
+                  <button
+                    type="submit"
+                    disabled={submitting || (turnstileRequired && !turnstileToken)}
+                    aria-busy={submitting}
+                    className="shine-cta group inline-flex shrink-0 items-center gap-2 rounded-full bg-gradient-brand px-7 py-3 text-sm font-semibold text-white shadow-glow transition disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span aria-live="polite">{submitting ? "Sending…" : "Send my details"}</span>
+                    <Send className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                  <SnowCap outside />
+                </div>
               </div>
             </form>
           ) : (

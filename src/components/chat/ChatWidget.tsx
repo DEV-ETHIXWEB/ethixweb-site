@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SnowCap } from "@/components/snow/SnowCap";
 import emblem from "@/assets/emblem-transparent-sm.webp";
 
 /** The bubble, and only the bubble.
@@ -115,6 +116,8 @@ export function ChatWidget() {
             />
           )}
         </span>
+        {/* 3px out, to sit on the gradient ring rather than under it. */}
+        <SnowCap outset={3} depth={10} maxBall={8} />
       </button>
     </>
   );

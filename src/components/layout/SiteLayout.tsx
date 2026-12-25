@@ -6,6 +6,7 @@ import { ScrollProgress } from "@/components/layout/ScrollProgress";
 import { ConsentBanner } from "@/components/layout/ConsentBanner";
 import { ChatWidget } from "@/components/chat/ChatWidget";
 import { CSRNotificationBanner } from "@/components/shared/CSRNotificationBanner";
+import { SnowField } from "@/components/snow/SnowField";
 import { useClickSound } from "@/hooks/useClickSound";
 import { useSmoothScroll } from "@/hooks/useSmoothScroll";
 
@@ -37,6 +38,7 @@ function Inner({ children }: { children: ReactNode }) {
           {children}
         </main>
         <Footer />
+        <SnowField />
       </div>
       <ConsentBanner />
       <ChatWidget />

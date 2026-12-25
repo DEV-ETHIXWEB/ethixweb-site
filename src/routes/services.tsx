@@ -20,6 +20,7 @@ import {
 import { OG_IMAGE, siteUrl } from "@/lib/site";
 import { PageTag } from "@/components/shared/PageTag";
 import { FaqList, faqSchema } from "@/components/shared/FaqList";
+import { SnowCap } from "@/components/snow/SnowCap";
 import { POSTS } from "@/data/posts";
 import { SOLUTIONS } from "@/data/solutions";
 
@@ -177,10 +178,11 @@ function Services() {
               <div className="mt-10 flex flex-wrap items-center gap-4">
                 <Link
                   to="/contact"
-                  className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold"
+                  className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 font-bold"
                 >
                   Start a project
                   <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  <SnowCap />
                 </Link>
                 <a
                   href="#what-we-offer"
@@ -282,7 +284,7 @@ function Services() {
               );
 
               return (
-                <Reveal key={category.title} delay={(i % 3) * 0.06} className="h-full">
+                <Reveal key={category.title} delay={(i % 3) * 0.06} className="relative h-full">
                   {category.to ? (
                     <Link
                       to={category.to}
@@ -293,6 +295,8 @@ function Services() {
                   ) : (
                     CategoryCard
                   )}
+                  {/* The card is lifted 6px; its drift goes with it. */}
+                  <SnowCap outside shake={false} className="-translate-y-1.5" />
                 </Reveal>
               );
             })}

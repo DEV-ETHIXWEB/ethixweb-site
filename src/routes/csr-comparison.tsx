@@ -24,6 +24,7 @@ import { Reveal } from "@/components/shared/Reveal";
 import { EditorialHeader } from "@/components/shared/EditorialHeader";
 import { CTASection } from "@/components/shared/CTASection";
 import { FaqList, faqSchema, type Faq } from "@/components/shared/FaqList";
+import { SnowCap } from "@/components/snow/SnowCap";
 
 const URL = siteUrl("/csr-comparison");
 const TITLE = "CSR for HVAC & Plumbing: How We Compare | Ethixweb";
@@ -260,10 +261,11 @@ function CsrComparison() {
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Link
             to="/contact"
-            className="btn-primary group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
+            className="btn-primary relative group inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-semibold"
           >
             Book a free call
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <SnowCap />
           </Link>
           <a
             href="#compare"
