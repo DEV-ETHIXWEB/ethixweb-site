@@ -1,13 +1,13 @@
 import { Snowflake } from "lucide-react";
-import { setSnowWanted, useSnow } from "@/lib/snow/store";
+import { isFalling, setSnowWanted, useSnow } from "@/lib/snow/store";
 import { cn } from "@/lib/utils";
 
 /** "Snow" on/off, remembered between visits. Shown only while there is snow to
- * switch: not out of season, not on the exam pages, and not when the device
- * has already asked for less motion or less data. */
+ * switch: not out of season and not on the exam pages. On a device set to
+ * reduce motion it starts off, and turning it on is what makes snow fall. */
 export function SnowSwitch({ className }: { className?: string }) {
-  const available = useSnow((s) => s.season && s.allowed && !s.quiet);
-  const on = useSnow((s) => s.wanted);
+  const available = useSnow((s) => s.season && !s.quiet);
+  const on = useSnow(isFalling);
   if (!available) return null;
   return (
     <button

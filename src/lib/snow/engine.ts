@@ -2,7 +2,9 @@
  * cards, and the snowball you can roll along them. Plain canvas, one shared
  * animation loop, no React. Loaded on demand by lib/snow/store.ts. */
 
-const FRAME_MS = 1000 / 30;
+/** 60 frames a second, or 30 where a frame proves expensive to draw. */
+const FRAME_MS = 1000 / 60;
+const EASY_FRAME_MS = 1000 / 30;
 const STEP = 2; // px between drift columns
 const START_FILL = 0.45;
 const BUILD_S = 55; // time constant of the slow build-up
@@ -821,18 +823,21 @@ function makeClump(light: boolean, kind: number) {
     ],
   ][kind];
   return makeSprite((ctx) => {
-    for (const [grow, colour] of [
-      [4, light ? "rgba(140,163,195,0.5)" : "rgba(170,190,216,0.3)"],
-      [0, "rgba(255,255,255,0.96)"],
+    // Gradients rather than a blur filter, which Safari's canvas lacks.
+    for (const [grow, rgb, alpha] of [
+      [5, light ? "140,163,195" : "170,190,216", light ? 0.6 : 0.35],
+      [1, "255,255,255", 0.96],
     ] as const) {
-      ctx.fillStyle = colour;
-      ctx.filter = "blur(1.5px)";
-      ctx.beginPath();
       for (const [x, y, r] of blobs) {
-        ctx.moveTo(x + r + grow, y);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r + grow);
+        g.addColorStop(0, `rgba(${rgb},${alpha})`);
+        g.addColorStop(0.72, `rgba(${rgb},${alpha})`);
+        g.addColorStop(1, `rgba(${rgb},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
         ctx.arc(x, y, r + grow, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fill();
     }
   });
 }
@@ -1509,13 +1514,16 @@ const trees = new Set<Tree>();
 const treeOf = new WeakMap<Element, Tree>();
 let cover: Cover | null = null;
 
+/** Running average of what a frame takes to draw, in ms. */
+let cost = 0;
+
 function frame(now: number) {
   raf = requestAnimationFrame(frame);
   const elapsed = now - last;
   let busy = field.busy;
   for (const cap of caps) if (cap.busy) busy = true;
-  // 30 frames a second, except while a snowball or loose snow is moving.
-  if (!busy && elapsed < FRAME_MS - 3) return;
+  if (!busy && elapsed < (cost > 5 ? EASY_FRAME_MS : FRAME_MS) - 3) return;
+  const began = performance.now();
   last = now;
   const dt = Math.min(0.05, elapsed / 1000);
   if (dt <= 0) return;
@@ -1523,14 +1531,14 @@ function frame(now: number) {
   const scrolled = window.scrollY !== scrolledAt;
   scrolledAt = window.scrollY;
   // Cards at rest are checked a few times a second; moving ones every frame.
-  cover?.place(tick % 10 === 0);
+  cover?.place(tick % 20 === 0);
   const visible: Cap[] = [];
   for (const cap of caps) if (cap.visible) visible.push(cap);
   const lit: Tree[] = [];
   for (const tree of trees) if (tree.shown) lit.push(tree);
   // Read every position first, then draw.
-  for (const cap of visible) if (scrolled || cap.busy || tick % 8 === 0) cap.measure();
-  for (const tree of lit) if (scrolled || tick % 8 === 0) tree.measure();
+  for (const cap of visible) if (scrolled || cap.busy || tick % 16 === 0) cap.measure();
+  for (const tree of lit) if (scrolled || tick % 16 === 0) tree.measure();
   for (const cap of visible) cap.step(dt);
   for (const tree of lit) tree.step(dt);
   // At the height of a gust, powder streams off whatever it crosses.
@@ -1541,6 +1549,7 @@ function frame(now: number) {
     if (from) field.blow(from.x, from.y);
   }
   field.step(dt, [...visible, ...lit]);
+  cost += (performance.now() - began - cost) * 0.05;
 }
 
 const seen = () =>
@@ -1581,6 +1590,8 @@ function hostUnder(e: Event): Cap | null {
 
 function onDown(e: PointerEvent) {
   swallowClick = false;
+  // Snow at rest, for visitors who prefer less motion: nothing to play with.
+  if (!field.mounted) return;
   const cap = e.button === 0 && e.isPrimary ? snowUnder(e) : null;
   if (!cap) {
     if (e.button === 0 && e.pointerType === "mouse") hostUnder(e)?.shake();
@@ -1620,7 +1631,7 @@ function onClick(e: MouseEvent) {
     e.stopImmediatePropagation();
     return;
   }
-  hostUnder(e)?.shake();
+  if (field.mounted) hostUnder(e)?.shake();
 }
 
 /** Mouse presses and native link dragging that start on the snow. */
@@ -1690,9 +1701,11 @@ export const snowEngine = {
   /** Falling snow on the page's full-screen canvas. */
   fall(canvas: HTMLCanvasElement): () => void {
     field.mount(canvas);
+    document.documentElement.classList.add("snow-moving");
     wake();
     return () => {
       field.unmount(canvas);
+      document.documentElement.classList.remove("snow-moving");
       rest();
     };
   },

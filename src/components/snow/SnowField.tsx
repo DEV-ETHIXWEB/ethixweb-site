@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { setSnowRoute, startSnow, useSnow } from "@/lib/snow/store";
+import { isFalling, setSnowRoute, startSnow, useSnow } from "@/lib/snow/store";
 
 /** The falling snow, on one fixed canvas above the page and below the header,
  * and the layer that holds the drifts on the page's cards. Neither takes a
@@ -8,6 +8,7 @@ import { setSnowRoute, startSnow, useSnow } from "@/lib/snow/store";
 export function SnowField() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const engine = useSnow((s) => s.engine);
+  const falling = useSnow(isFalling);
   const ref = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLDivElement>(null);
 
@@ -16,7 +17,7 @@ export function SnowField() {
   useEffect(() => {
     if (!engine || !ref.current) return;
     return engine.fall(ref.current);
-  }, [engine]);
+  }, [engine, falling]);
   useEffect(() => {
     const page = document.getElementById("main-content");
     if (!engine || !layer.current || !page) return;
@@ -27,7 +28,7 @@ export function SnowField() {
   return (
     <>
       <div ref={layer} aria-hidden="true" className="snow-layer" />
-      <canvas ref={ref} aria-hidden="true" className="snow-field" />
+      {falling && <canvas ref={ref} aria-hidden="true" className="snow-field" />}
     </>
   );
 }

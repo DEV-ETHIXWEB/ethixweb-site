@@ -5,8 +5,12 @@ import type { SnowEngine } from "@/lib/snow/engine";
  *
  * This small file is all an ordinary visit pays for. The engine that draws
  * the snow (lib/snow/engine.ts) is a separate chunk, fetched only in season,
- * only for visitors who have not asked for less motion or less data, and only
- * once the page has finished loading. */
+ * only for visitors who have not switched it off, and only once the page has
+ * finished loading.
+ *
+ * A device set to reduce motion (which battery savers also do on some phones)
+ * gets the snow lying still on the page and nothing falling, unless its owner
+ * turns the switch on. */
 
 const PREF_KEY = "ethix-snow";
 
@@ -16,21 +20,21 @@ const QUIET_ROUTES = ["/careers/assessment", "/careers/screening", "/hackathon"]
 export interface SnowState {
   /** December 1 to January 6 on the visitor's own clock. */
   season: boolean;
-  /** The visitor's device allows it (no reduced motion, no data saver). */
-  allowed: boolean;
+  /** The device asks for less motion. */
+  calm: boolean;
   /** This page never has snow (see QUIET_ROUTES). */
   quiet: boolean;
-  /** The visitor's own on/off choice. */
-  wanted: boolean;
+  /** The visitor's own on/off choice, or null if they have not made one. */
+  wanted: boolean | null;
   /** Set once the snow is on and its code has arrived. */
   engine: SnowEngine | null;
 }
 
 const OFF: SnowState = {
   season: false,
-  allowed: false,
+  calm: false,
   quiet: false,
-  wanted: true,
+  wanted: null,
   engine: null,
 };
 
@@ -58,6 +62,9 @@ export function useSnow<T>(select: (s: SnowState) => T): T {
   );
 }
 
+/** Whether flakes fall, rather than the snow only lying there. */
+export const isFalling = (s: SnowState) => s.wanted ?? !s.calm;
+
 export function inSeason(date = new Date()): boolean {
   const month = date.getMonth();
   return month === 11 || (month === 0 && date.getDate() <= 6);
@@ -74,11 +81,12 @@ function forcedSeason(): boolean | null {
   return forced;
 }
 
-function readWanted(): boolean {
+function readWanted(): boolean | null {
   try {
-    return localStorage.getItem(PREF_KEY) !== "off";
+    const v = localStorage.getItem(PREF_KEY);
+    return v === "on" ? true : v === "off" ? false : null;
   } catch {
-    return true;
+    return null;
   }
 }
 
@@ -94,13 +102,6 @@ export function setSnowWanted(wanted: boolean) {
 
 let reducedMotion: MediaQueryList | null = null;
 let layouts = 0;
-
-function deviceAllows(): boolean {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (connection?.saveData) return false;
-  if (window.matchMedia("(prefers-reduced-data: reduce)").matches) return false;
-  return !reducedMotion?.matches;
-}
 
 let loaded: SnowEngine | null = null;
 let loading = false;
@@ -118,8 +119,7 @@ function pageSettled(): Promise<void> {
   });
 }
 
-const shouldSnow = () =>
-  layouts > 0 && !state.quiet && state.season && state.allowed && state.wanted;
+const shouldSnow = () => layouts > 0 && !state.quiet && state.season && state.wanted !== false;
 
 function sync() {
   if (!shouldSnow()) {
@@ -151,8 +151,7 @@ function sync() {
 }
 
 function onDeviceChange() {
-  set({ allowed: deviceAllows() });
-  sync();
+  set({ calm: !!reducedMotion?.matches });
 }
 
 /** Called by the page layout for as long as it is mounted. */
@@ -162,7 +161,11 @@ export function startSnow(): () => void {
     reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     reducedMotion.addEventListener("change", onDeviceChange);
   }
-  set({ season: forcedSeason() ?? inSeason(), allowed: deviceAllows(), wanted: readWanted() });
+  set({
+    season: forcedSeason() ?? inSeason(),
+    calm: !!reducedMotion?.matches,
+    wanted: readWanted(),
+  });
   sync();
   return () => {
     layouts--;

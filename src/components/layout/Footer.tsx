@@ -106,8 +106,10 @@ export function Footer() {
         }}
       />
       <Container className="pt-7 pb-11 sm:py-14">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.35fr_0.8fr_0.9fr_1fr]">
-          <div>
+        {/* Two columns even on phones, where the brand and contact blocks take
+            the full width and the link lists sit side by side. */}
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 sm:gap-12 lg:grid-cols-[1.2fr_1.35fr_0.8fr_0.9fr_1fr]">
+          <div className="col-span-2 sm:col-span-1">
             <Logo />
             <p className="mt-6 max-w-sm text-sm text-muted-foreground leading-relaxed">
               Revamp your online presence with bespoke designs crafted for your business success.
@@ -130,7 +132,7 @@ export function Footer() {
             </div>
           </div>
 
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <h2 className="text-xs uppercase tracking-widest text-muted-foreground mb-4">
               Contact
             </h2>
@@ -170,7 +172,7 @@ export function Footer() {
 
           <FooterCol title="Company" links={COMPANY_LINKS} />
           <FooterCol title="Service Areas" links={AREA_LINKS} />
-          <FooterCol title="Useful Links" links={USEFUL_LINKS} />
+          <FooterCol title="Useful Links" links={USEFUL_LINKS} wide />
         </div>
         <div className="footer-divider relative mt-16 flex flex-col gap-4 sm:flex-row items-center justify-between border-t border-border pt-8">
           <SignalTrace className="pointer-events-none absolute left-1/2 top-1/2 hidden h-16 w-16 -translate-x-1/2 -translate-y-1/2 opacity-25 sm:block" />
@@ -194,11 +196,24 @@ export function Footer() {
 // Every link listed above is a live route, so the old LIVE_PATHS set and the
 // "Coming soon" branch it guarded could never be reached. Dropped rather than
 // left as a dead path that looks like it still does something.
-function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
+function FooterCol({
+  title,
+  links,
+  wide,
+}: {
+  title: string;
+  links: [string, string][];
+  /** On phones, spread the links across both columns instead of one. */
+  wide?: boolean;
+}) {
   return (
-    <div>
+    <div className={wide ? "col-span-2 sm:col-span-1" : undefined}>
       <h2 className="text-xs uppercase tracking-widest text-muted-foreground mb-4">{title}</h2>
-      <ul className="space-y-2.5">
+      <ul
+        className={
+          wide ? "grid grid-cols-2 gap-x-6 gap-y-2.5 sm:block sm:space-y-2.5" : "space-y-2.5"
+        }
+      >
         {links.map(([label, to]) => (
           <li key={to}>
             <Link
