@@ -1,4 +1,5 @@
 import type { Post } from "@/data/posts/types";
+import negativeReviews from "@/data/posts/responding-to-negative-reviews";
 import aiChatbot from "@/data/posts/ai-chatbot-for-small-business";
 import charterOffSeason from "@/data/posts/charter-fishing-off-season-bookings";
 import gbpPosting from "@/data/posts/google-business-profile-posting-frequency";
@@ -35,6 +36,7 @@ export type { Post, PostBlock, PostImage } from "@/data/posts/types";
 // here; /blog, /blog/$slug and the sitemap (scripts/generate-sitemap.mjs
 // reads this folder) pick it up.
 export const POSTS: Post[] = [
+  negativeReviews,
   aiChatbot,
   charterOffSeason,
   gbpPosting,
